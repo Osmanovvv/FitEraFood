@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import useEmblaCarousel from "embla-carousel-react";
 import {
   X, Check, Phone, Leaf, Truck, Sparkles, Send, Plus, ArrowRight,
   Flame, Heart, Crown, Home, UtensilsCrossed, Calculator as CalcIcon, FlaskConical, Target,
   MessageCircle, Instagram, ChevronLeft, ChevronRight,
+  Apple, Salad, Fish, Beef, Egg, Carrot, Dumbbell, Wheat, Star, Zap,
   type LucideIcon,
 } from "lucide-react";
 
@@ -13,22 +15,28 @@ import lineBalance from "../assets/line-balance.jpg";
 import linePower from "../assets/line-power.jpg";
 import lineMom from "../assets/line-mom.jpg";
 import linePro from "../assets/line-pro.jpg";
-import fiteraLogoAsset from "../assets/fitera-logo.png.asset.json";
 import heroDesktopAsset from "../assets/hero-desktop.png.asset.json";
 import heroMobileAsset from "../assets/hero-mobile.png.asset.json";
+import { getLandingData, type LandingData } from "../fn/landing";
+import { SITE_URL } from "../lib/site";
+import { createOrder } from "../fn/orders";
 
-const FITERA_LOGO = fiteraLogoAsset.url;
+const FITERA_LOGO = "/uploads/fitera-logo.png";
 
 const HERO_BG_DESKTOP = heroDesktopAsset.url;
 const HERO_BG_MOBILE = heroMobileAsset.url;
-const HERO_BG = HERO_BG_DESKTOP;
 
-
-const SITE_URL = "https://fitera-fuel-hub.lovable.app";
-const OG_IMAGE = "https://fitera-fuel-hub.lovable.app/og-image.jpg";
 
 export const Route = createFileRoute("/")({
-  head: () => ({
+  head: ({ loaderData }) => {
+    // Домен для canonical/OG/JSON-LD берём из настроек (если задан валидный http-URL),
+    // иначе — сборочный SITE_URL. Город/почта — из настроек с фолбэком.
+    const rawSite = loaderData?.settings?.siteUrl?.trim();
+    const base = (rawSite && /^https?:\/\//.test(rawSite) ? rawSite : SITE_URL).replace(/\/+$/, "");
+    const ogImage = base + "/og-image.jpg";
+    const locality = loaderData?.settings?.address || "Ростов-на-Дону";
+    const email = loaderData?.settings?.email || "";
+    return {
     meta: [
       { title: "FITERA — Доставка готовых рационов КБЖУ в Ростове-на-Дону" },
       { name: "description", content: "Готовые рационы FITERA с расчётом КБЖУ: LIGHT, BALANCE, POWER, MOM, PRO. Доставка по Ростову-на-Дону ежедневно. Без готовки и подсчётов." },
@@ -39,18 +47,18 @@ export const Route = createFileRoute("/")({
       { property: "og:locale", content: "ru_RU" },
       { property: "og:title", content: "FITERA — Ешь для результата" },
       { property: "og:description", content: "Готовые рационы FITERA с расчётом КБЖУ. Доставка по Ростову-на-Дону ежедневно." },
-      { property: "og:url", content: SITE_URL + "/" },
-      { property: "og:image", content: OG_IMAGE },
+      { property: "og:url", content: base + "/" },
+      { property: "og:image", content: ogImage },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "FITERA — Ешь для результата" },
       { name: "twitter:description", content: "Готовые рационы с расчётом КБЖУ. Доставка по Ростову-на-Дону." },
-      { name: "twitter:image", content: OG_IMAGE },
+      { name: "twitter:image", content: ogImage },
     ],
     links: [
-      { rel: "canonical", href: SITE_URL + "/" },
-      { rel: "preload", as: "image", href: HERO_BG, fetchpriority: "high" } as unknown as { rel: string; href: string },
+      { rel: "canonical", href: base + "/" },
+      { rel: "preload", as: "image", href: loaderData?.settings?.heroBgDesktop || HERO_BG_DESKTOP, fetchpriority: "high" } as unknown as { rel: string; href: string },
     ],
     scripts: [
       {
@@ -60,21 +68,24 @@ export const Route = createFileRoute("/")({
           "@type": "Restaurant",
           name: "FITERA",
           description: "Доставка готовых рационов с расчётом КБЖУ в Ростове-на-Дону.",
-          url: SITE_URL,
-          image: OG_IMAGE,
+          url: base,
+          image: ogImage,
           servesCuisine: "Healthy",
           priceRange: "₽₽",
-          telephone: "+7 (996) 610-00-06",
+          telephone: loaderData?.settings?.phone || "+7 (996) 610-00-06",
+          ...(email ? { email } : {}),
           address: {
             "@type": "PostalAddress",
-            addressLocality: "Ростов-на-Дону",
+            addressLocality: locality,
             addressCountry: "RU",
           },
-          areaServed: "Ростов-на-Дону",
+          areaServed: locality,
         }),
       },
     ],
-  }),
+    };
+  },
+  loader: async () => await getLandingData(),
   component: Landing,
 });
 
@@ -146,19 +157,6 @@ function preloadDishPhotos(sources: Array<string | undefined>) {
   });
 }
 
-const LINES: Line[] = [
-  { id: "LIGHT",   title: "Лёгкий",  kcal: "1200–1400", desc: "Снижение веса",     priceFrom: "от 750 ₽",   accent: "#7CB342", tint: "#EEF7E4", pastel: "#E8F5E9", image: lineLight,   Icon: Leaf,     features: ["Низкокалорийный профиль", "Овощи, рыба, белок", "Дефицит 300–500 ккал"], dishesPerDay: "4 блюда в день",
-    dishPhotos: dishPhotoSet(0, 4) },
-  { id: "BALANCE", title: "Баланс",  kcal: "1500–1800", desc: "Поддержание формы", priceFrom: "от 850 ₽",   accent: "#42A5F5", tint: "#E5F1FB", pastel: "#E3F2FD", image: lineBalance, Icon: Sparkles, features: ["Сбалансированный КБЖУ", "Разнообразное меню", "Без переедания"], dishesPerDay: "5 блюд в день",
-    dishPhotos: dishPhotoSet(1, 5) },
-  { id: "POWER",   title: "Сила",    kcal: "2000–2500", desc: "Набор массы",       priceFrom: "от 950 ₽",   popular: true, accent: "#D4AF37", tint: "#FBF3DC", pastel: "#FFF8E1", image: linePower, Icon: Flame, features: ["Профицит +300–500 ккал", "Больше белка и сложных углей", "Для силовых тренировок"], dishesPerDay: "6 блюд в день",
-    dishPhotos: dishPhotoSet(2, 6) },
-  { id: "MOM",     title: "Мама",    kcal: "1600–1900", desc: "Для молодых мам",   priceFrom: "от 900 ₽",   accent: "#EC8DA5", tint: "#FBEAF0", pastel: "#FCE4EC", image: lineMom,     Icon: Heart,    features: ["Без острого и аллергенов", "Кальций и железо", "Поддержка лактации"], dishesPerDay: "5 блюд в день",
-    dishPhotos: dishPhotoSet(3, 5) },
-  { id: "PRO",     title: "Премиум", kcal: "2200–2800", desc: "Для занятых людей", priceFrom: "от 1 100 ₽", accent: "#8E7CC3", tint: "#EFEAF8", pastel: "#F3E5F5", image: linePro,     Icon: Crown,    features: ["Премиум-ингредиенты", "Авторские блюда", "Идеально для офиса"], dishesPerDay: "6 блюд в день",
-    dishPhotos: dishPhotoSet(4, 6) },
-];
-
 type Dish = {
   name: string;
   meal: "ЗАВТРАК" | "ВТОРОЙ ЗАВТРАК" | "ПЕРЕКУС" | "ОБЕД" | "ПОЛДНИК" | "УЖИН";
@@ -166,115 +164,157 @@ type Dish = {
   p: number; f: number; c: number;
   line: LineId;
   ingredients: string;
+  description: string;
+  weight: number;
+  photo: string;
 };
-
-const WEEK_MENU: Record<LineId, Dish[][]> = {
-  LIGHT: [
-    [
-      { name: "Овсянка с ягодами и миндалём", meal: "ЗАВТРАК", kcal: 320, p: 12, f: 8, c: 48, line: "LIGHT", ingredients: "Овсяные хлопья, миндаль, голубика, малина, мёд, корица" },
-      { name: "Греческий йогурт с яблоком", meal: "ПЕРЕКУС", kcal: 180, p: 14, f: 4, c: 22, line: "LIGHT", ingredients: "Греческий йогурт 2%, яблоко, корица" },
-      { name: "Курица гриль с овощами", meal: "ОБЕД", kcal: 420, p: 38, f: 12, c: 34, line: "LIGHT", ingredients: "Куриное филе, цукини, перец, томаты, оливковое масло, специи" },
-      { name: "Треска с брокколи на пару", meal: "УЖИН", kcal: 280, p: 32, f: 6, c: 18, line: "LIGHT", ingredients: "Треска, брокколи, лимон, оливковое масло, тимьян" },
-    ],
-    [
-      { name: "Творожный мусс с малиной", meal: "ЗАВТРАК", kcal: 290, p: 22, f: 6, c: 32, line: "LIGHT", ingredients: "Творог 2%, малина, мёд, ванильный экстракт" },
-      { name: "Хумус с овощами", meal: "ПЕРЕКУС", kcal: 170, p: 7, f: 8, c: 18, line: "LIGHT", ingredients: "Нут, тахини, морковь, сельдерей, перец" },
-      { name: "Индейка с гречкой и шпинатом", meal: "ОБЕД", kcal: 410, p: 34, f: 10, c: 38, line: "LIGHT", ingredients: "Филе индейки, гречка, шпинат, лук, оливковое масло" },
-      { name: "Салат с тунцом и фасолью", meal: "УЖИН", kcal: 300, p: 30, f: 8, c: 22, line: "LIGHT", ingredients: "Тунец, фасоль, томаты, оливки, листья салата" },
-    ],
-    [
-      { name: "Гречневая каша с черникой", meal: "ЗАВТРАК", kcal: 310, p: 11, f: 6, c: 52, line: "LIGHT", ingredients: "Гречневые хлопья, черника, миндальное молоко, мёд" },
-      { name: "Творог с грушей", meal: "ПЕРЕКУС", kcal: 160, p: 16, f: 3, c: 18, line: "LIGHT", ingredients: "Творог 2%, груша, корица" },
-      { name: "Курица в йогурте с овощами", meal: "ОБЕД", kcal: 400, p: 36, f: 10, c: 30, line: "LIGHT", ingredients: "Куриное филе, йогурт, овощи гриль, специи" },
-      { name: "Хек с овощным рагу", meal: "УЖИН", kcal: 290, p: 28, f: 8, c: 22, line: "LIGHT", ingredients: "Хек, томаты, кабачок, перец, лук" },
-    ],
-    [
-      { name: "Омлет со шпинатом", meal: "ЗАВТРАК", kcal: 280, p: 22, f: 14, c: 8, line: "LIGHT", ingredients: "Яйца, шпинат, томаты черри, специи" },
-      { name: "Яблоко с миндалём", meal: "ПЕРЕКУС", kcal: 160, p: 4, f: 8, c: 18, line: "LIGHT", ingredients: "Яблоко, миндаль" },
-      { name: "Тёплый салат с курицей", meal: "ОБЕД", kcal: 410, p: 36, f: 12, c: 28, line: "LIGHT", ingredients: "Куриное филе, киноа, шпинат, томаты, оливковое масло" },
-      { name: "Минтай с овощами", meal: "УЖИН", kcal: 270, p: 30, f: 6, c: 18, line: "LIGHT", ingredients: "Минтай, цветная капуста, морковь, лук" },
-    ],
-    [
-      { name: "Сырники запечённые", meal: "ЗАВТРАК", kcal: 330, p: 24, f: 10, c: 30, line: "LIGHT", ingredients: "Творог 2%, яйцо, рисовая мука, ягоды" },
-      { name: "Огуречный смузи", meal: "ПЕРЕКУС", kcal: 120, p: 4, f: 2, c: 22, line: "LIGHT", ingredients: "Огурец, мята, лимон, яблоко" },
-      { name: "Запечённая индейка с овощами", meal: "ОБЕД", kcal: 420, p: 40, f: 10, c: 32, line: "LIGHT", ingredients: "Индейка, баклажан, перец, специи" },
-      { name: "Креветки с салатом", meal: "УЖИН", kcal: 280, p: 28, f: 8, c: 18, line: "LIGHT", ingredients: "Креветки, листья салата, авокадо, лимон" },
-    ],
-    [
-      { name: "Овсянка с грушей и корицей", meal: "ЗАВТРАК", kcal: 310, p: 11, f: 7, c: 48, line: "LIGHT", ingredients: "Овсяные хлопья, груша, корица, мёд" },
-      { name: "Кефир с ягодами", meal: "ПЕРЕКУС", kcal: 150, p: 10, f: 3, c: 18, line: "LIGHT", ingredients: "Кефир 1%, малина, голубика" },
-      { name: "Куриные шашлычки с булгуром", meal: "ОБЕД", kcal: 430, p: 38, f: 10, c: 38, line: "LIGHT", ingredients: "Куриное филе, булгур, лук, специи" },
-      { name: "Лосось с овощами на пару", meal: "УЖИН", kcal: 320, p: 32, f: 14, c: 14, line: "LIGHT", ingredients: "Лосось, брокколи, цветная капуста, лимон" },
-    ],
-    [
-      { name: "Каша киноа с ягодами", meal: "ЗАВТРАК", kcal: 300, p: 10, f: 6, c: 50, line: "LIGHT", ingredients: "Киноа, миндальное молоко, малина, мёд" },
-      { name: "Греческий йогурт с орехами", meal: "ПЕРЕКУС", kcal: 170, p: 13, f: 8, c: 14, line: "LIGHT", ingredients: "Греческий йогурт 2%, грецкий орех, мёд" },
-      { name: "Курица с овощным микс", meal: "ОБЕД", kcal: 400, p: 36, f: 10, c: 30, line: "LIGHT", ingredients: "Куриное филе, перец, лук, цукини" },
-      { name: "Тилапия с зелёной фасолью", meal: "УЖИН", kcal: 270, p: 30, f: 6, c: 16, line: "LIGHT", ingredients: "Тилапия, зелёная фасоль, лимон, чеснок" },
-    ],
-  ],
-  BALANCE: makeWeekFromBase([
-    { name: "Сырники со сметаной", meal: "ЗАВТРАК", kcal: 420, p: 24, f: 14, c: 48, line: "BALANCE", ingredients: "Творог 5%, яйцо, мука рисовая, сметана, ягодный соус" },
-    { name: "Орехи и сухофрукты", meal: "ПЕРЕКУС", kcal: 240, p: 8, f: 14, c: 22, line: "BALANCE", ingredients: "Миндаль, грецкий орех, курага, чернослив" },
-    { name: "Паста с курицей и песто", meal: "ОБЕД", kcal: 560, p: 34, f: 18, c: 64, line: "BALANCE", ingredients: "Паста дурум, куриное филе, песто, пармезан, томаты черри" },
-    { name: "Греческий йогурт с гранолой", meal: "ПОЛДНИК", kcal: 260, p: 14, f: 6, c: 36, line: "BALANCE", ingredients: "Греческий йогурт, гранола, мёд, ягоды" },
-    { name: "Лосось с киноа и шпинатом", meal: "УЖИН", kcal: 480, p: 36, f: 20, c: 38, line: "BALANCE", ingredients: "Лосось, киноа, шпинат, лимон, оливковое масло" },
-  ]),
-  POWER: makeWeekFromBase([
-    { name: "Омлет с индейкой и сыром", meal: "ЗАВТРАК", kcal: 540, p: 38, f: 28, c: 22, line: "POWER", ingredients: "3 яйца, индейка, сыр чеддер, шпинат, цельнозерновой хлеб" },
-    { name: "Творог с орехами и мёдом", meal: "ВТОРОЙ ЗАВТРАК", kcal: 340, p: 28, f: 14, c: 22, line: "POWER", ingredients: "Творог 5%, грецкий орех, мёд, банан" },
-    { name: "Протеиновый шейк + банан", meal: "ПЕРЕКУС", kcal: 360, p: 32, f: 6, c: 48, line: "POWER", ingredients: "Whey-протеин, молоко, банан, арахисовая паста" },
-    { name: "Говядина с гречкой и овощами", meal: "ОБЕД", kcal: 720, p: 52, f: 22, c: 68, line: "POWER", ingredients: "Говяжья вырезка, гречка, морковь, лук, чесночный соус" },
-    { name: "Сэндвич с курицей и авокадо", meal: "ПОЛДНИК", kcal: 420, p: 32, f: 16, c: 38, line: "POWER", ingredients: "Цельнозерновой хлеб, курица, авокадо, салат" },
-    { name: "Курица с рисом басмати", meal: "УЖИН", kcal: 620, p: 48, f: 18, c: 62, line: "POWER", ingredients: "Куриное филе, рис басмати, спаржа, оливковое масло" },
-  ]),
-  MOM: makeWeekFromBase([
-    { name: "Творожная запеканка с изюмом", meal: "ЗАВТРАК", kcal: 380, p: 26, f: 10, c: 42, line: "MOM", ingredients: "Творог 5%, яйцо, манная крупа, изюм, ваниль" },
-    { name: "Печёное яблоко с орехами", meal: "ПЕРЕКУС", kcal: 200, p: 4, f: 8, c: 30, line: "MOM", ingredients: "Яблоко, грецкий орех, мёд, корица" },
-    { name: "Куриные котлеты с пюре", meal: "ОБЕД", kcal: 520, p: 36, f: 16, c: 52, line: "MOM", ingredients: "Куриный фарш, картофель, молоко, сливочное масло, зелень" },
-    { name: "Кефир с овсяным печеньем", meal: "ПОЛДНИК", kcal: 240, p: 10, f: 6, c: 38, line: "MOM", ingredients: "Кефир 1%, овсяное печенье, банан" },
-    { name: "Рыбные тефтели с овощами", meal: "УЖИН", kcal: 400, p: 30, f: 12, c: 38, line: "MOM", ingredients: "Хек, рис, морковь, лук, томатный соус" },
-  ]),
-  PRO: makeWeekFromBase([
-    { name: "Гранола с йогуртом и манго", meal: "ЗАВТРАК", kcal: 580, p: 22, f: 18, c: 78, line: "PRO", ingredients: "Гранола, греческий йогурт, манго, кокосовая стружка, мёд" },
-    { name: "Смузи-боул с ягодами", meal: "ВТОРОЙ ЗАВТРАК", kcal: 320, p: 14, f: 8, c: 48, line: "PRO", ingredients: "Банан, ягоды, йогурт, чиа, гранола" },
-    { name: "Сэндвич с индейкой и авокадо", meal: "ПЕРЕКУС", kcal: 380, p: 26, f: 16, c: 36, line: "PRO", ingredients: "Цельнозерновой хлеб, индейка, авокадо, салат, томат" },
-    { name: "Стейк с печёным картофелем", meal: "ОБЕД", kcal: 780, p: 54, f: 28, c: 72, line: "PRO", ingredients: "Говяжий стейк, картофель, розмарин, чесночное масло, салат" },
-    { name: "Сырная тарелка с фруктами", meal: "ПОЛДНИК", kcal: 420, p: 22, f: 26, c: 22, line: "PRO", ingredients: "Бри, чеддер, виноград, инжир, мёд" },
-    { name: "Утиная грудка с овощами", meal: "УЖИН", kcal: 660, p: 44, f: 32, c: 42, line: "PRO", ingredients: "Утиная грудка, батат, брюссельская капуста, бальзамик" },
-  ]),
-};
-
-function makeWeekFromBase(base: Dish[]): Dish[][] {
-  return Array.from({ length: 7 }, (_, i) =>
-    base.map((d) => ({ ...d, kcal: d.kcal + i * 5 - 10 })),
-  );
-}
 
 const DAYS = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"];
 const DAYS_FULL = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"];
 
-const FAQ = [
-  { q: "Время приема заказа?", a: "Заказы принимаем до 14:00 в день доставки." },
-  { q: "Как вы доставляете рационы?", a: "Доставка бесплатная по Ростову. Курьер привезёт с 17:00 до 21:00 и предварительно позвонит." },
-  { q: "Как оплатить заказ?", a: "Наличными, переводом на карту любого банка или безналичным расчётом." },
-  { q: "Что делать, если не могу получить рацион в этот день?", a: "Предупредите нас до 12:00 в день доставки — перенесём или отменим." },
-  { q: "Помогут ли мне с выбором рациона?", a: "Да, наш менеджер подберёт оптимальный рацион под ваши параметры и цели." },
-  { q: "Есть скидки для новых клиентов?", a: "Да — скидка 15% на первый пробный рацион. При подписке от 7 дней — бесплатные подарочные дни." },
-];
+/* ────────── Landing data model (из БД) ────────── */
+
+const ICONS: Record<string, LucideIcon> = {
+  Leaf, Sparkles, Flame, Heart, Crown,
+  Apple, Salad, Fish, Beef, Egg, Carrot, Dumbbell, Wheat, Star, Zap,
+};
+
+const RATION_ASSETS: Record<string, string> = {
+  "line-light.jpg": lineLight,
+  "line-balance.jpg": lineBalance,
+  "line-power.jpg": linePower,
+  "line-mom.jpg": lineMom,
+  "line-pro.jpg": linePro,
+};
+
+function formatThousands(n: number) {
+  return n.toLocaleString("ru-RU").replace(/[,  ]/g, " ");
+}
+
+function pluralDishes(n: number) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "блюдо";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return "блюда";
+  return "блюд";
+}
+
+type Contacts = {
+  phone: string;
+  phoneHref: string;
+  whatsapp: string;
+  maxUrl: string;
+  telegram: string;
+  telegramUrl: string;
+  instagram: string;
+  email: string;
+  address: string;
+  companyName: string;
+};
+
+type LandingModel = {
+  lines: Line[];
+  weekMenu: Record<LineId, Dish[][]>;
+  faq: { q: string; a: string }[];
+  lineDayPrice: Record<LineId, number>;
+  heroBgDesktop: string;
+  heroBgMobile: string;
+  contacts: Contacts;
+  delivery: string;
+};
+
+function buildLandingModel(data: LandingData): LandingModel {
+  const lines: Line[] = data.rations.map((r) => ({
+    id: r.code as LineId,
+    title: r.title,
+    kcal: `${r.kcalMin}–${r.kcalMax}`,
+    desc: r.description,
+    priceFrom: `от ${formatThousands(r.pricePerDay)} ₽`,
+    popular: r.popular || undefined,
+    accent: r.accent,
+    tint: r.tint,
+    pastel: r.pastel,
+    image:
+      r.previewImage && (r.previewImage.startsWith("/") || r.previewImage.startsWith("http"))
+        ? r.previewImage
+        : (RATION_ASSETS[r.previewImage] ?? lineLight),
+    Icon: ICONS[r.icon] ?? Leaf,
+    features: r.features,
+    dishesPerDay: `${r.dishesPerDay} ${pluralDishes(r.dishesPerDay)} в день`,
+    dishPhotos: dishPhotoSet(r.sortOrder, Math.max(1, r.dishesPerDay)),
+  }));
+
+  const codeById = new Map(data.rations.map((r) => [r.id, r.code as LineId]));
+  const weekMenu = {} as Record<LineId, Dish[][]>;
+  for (const r of data.rations) {
+    weekMenu[r.code as LineId] = Array.from({ length: 7 }, () => [] as Dish[]);
+  }
+  for (const d of data.dishes) {
+    const code = codeById.get(d.rationId);
+    if (!code || !weekMenu[code]) continue;
+    const dayIndex = Math.min(6, Math.max(0, d.dayOfWeek));
+    weekMenu[code][dayIndex].push({
+      name: d.name,
+      meal: d.meal,
+      kcal: d.kcal,
+      p: d.protein,
+      f: d.fat,
+      c: d.carbs,
+      line: code,
+      ingredients: d.ingredients,
+      description: d.description,
+      weight: d.weight,
+      photo: d.photo,
+    });
+  }
+
+  const lineDayPrice = {} as Record<LineId, number>;
+  for (const r of data.rations) lineDayPrice[r.code as LineId] = r.pricePerDay;
+
+  const s = data.settings;
+  const phone = s?.phone || "+7 (996) 610-00-06";
+  const tg = s?.telegram || "@fitera_rstv";
+  const contacts: Contacts = {
+    phone,
+    phoneHref: "tel:+" + phone.replace(/\D/g, ""),
+    whatsapp: s?.whatsapp || "https://wa.me/79966100006",
+    maxUrl: s?.maxUrl || "https://max.ru",
+    telegram: tg,
+    telegramUrl: tg.startsWith("http") ? tg : `https://t.me/${tg.replace(/^@/, "")}`,
+    instagram: s?.instagram || "",
+    email: s?.email || "",
+    address: s?.address || "г. Ростов-на-Дону",
+    companyName: s?.companyName || "FITERA",
+  };
+
+  const intervalLabels = data.deliveryIntervals.map((i) => i.label).filter(Boolean);
+  const delivery = intervalLabels.length ? intervalLabels.join(", ") : "17:00–21:00";
+
+  return {
+    lines,
+    weekMenu,
+    faq: data.faq.map((f) => ({ q: f.question, a: f.answer })),
+    lineDayPrice,
+    heroBgDesktop: data.settings?.heroBgDesktop ?? "",
+    heroBgMobile: data.settings?.heroBgMobile ?? "",
+    contacts,
+    delivery,
+  };
+}
+
+const LandingDataContext = createContext<LandingModel | null>(null);
+
+function useLandingModel(): LandingModel {
+  const model = useContext(LandingDataContext);
+  if (!model) throw new Error("useLandingModel must be used within <LandingDataContext.Provider>");
+  return model;
+}
 
 /* ────────── Helpers ────────── */
 
 function useReveal() {
-  useEffect(() => {
-    const els = document.querySelectorAll<HTMLElement>(".reveal");
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => e.isIntersecting && e.target.classList.add("in")),
-      { threshold: 0.1 }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, []);
+  // Появление секций теперь на чистом CSS (.reveal в styles.css) — JS/наблюдатель не нужны,
+  // ре-рендеры React не сбрасывают анимацию, контент всегда виден.
 }
 
 function useFocusTrap<T extends HTMLElement>(enabled: boolean) {
@@ -433,7 +473,7 @@ function Logo({ className = "" }: { className?: string }) {
       <img
         src={FITERA_LOGO}
         alt="FITERA — Ешь для результата"
-        width={320}
+        width={288}
         height={96}
         className="block w-auto h-[64px] md:h-[96px]"
         decoding="async"
@@ -450,6 +490,7 @@ function Navbar({ onOrder }: { onOrder: () => void }) {
     { l: "Калории", h: "#calc" }, { l: "Подписки", h: "#subs" },
     { l: "FAQ", h: "#faq" },
   ];
+  const { contacts } = useLandingModel();
   return (
     <header
       className="sticky z-40 backdrop-blur-xl"
@@ -464,15 +505,15 @@ function Navbar({ onOrder }: { onOrder: () => void }) {
         </nav>
         <div className="flex items-center gap-2 shrink-0">
           <a
-            href="tel:+79966100006"
+            href={contacts.phoneHref}
             aria-label="Позвонить"
             className="press lg:hidden grid place-items-center rounded-full"
             style={{ width: 40, height: 40, background: "rgba(212,175,55,0.12)", border: "1px solid rgba(212,175,55,0.35)", color: "#D4AF37" }}
           >
             <Phone size={17} />
           </a>
-          <a href="tel:+79966100006" className="hidden lg:inline-block text-sm font-semibold" style={{ color: "#FFFFFF" }}>
-            +7 (996) 610-00-06
+          <a href={contacts.phoneHref} className="hidden lg:inline-block text-sm font-semibold" style={{ color: "#FFFFFF" }}>
+            {contacts.phone}
           </a>
           <button
             onClick={onOrder}
@@ -490,12 +531,15 @@ function Navbar({ onOrder }: { onOrder: () => void }) {
 /* ────────── Hero ────────── */
 
 function Hero({ onOrder, onCalc }: { onOrder: () => void; onCalc: () => void }) {
+  const { heroBgDesktop, heroBgMobile } = useLandingModel();
+  const heroDesktop = heroBgDesktop || HERO_BG_DESKTOP;
+  const heroMobile = heroBgMobile || HERO_BG_MOBILE;
   return (
     <section id="top" className="relative" style={{ background: "#0E0F0E", overflow: "hidden" }}>
       <picture className="absolute inset-0 block">
-        <source media="(max-width: 767px)" srcSet={HERO_BG_MOBILE} />
+        <source media="(max-width: 767px)" srcSet={heroMobile} />
         <img
-          src={HERO_BG_DESKTOP}
+          src={heroDesktop}
           alt="Готовый рацион FITERA"
           loading="eager"
           fetchPriority="high"
@@ -603,6 +647,7 @@ function LinesSection({ selected, onChoose }: {
   onOpen?: (id: LineId) => void;
   onChoose: (id: LineId) => void;
 }) {
+  const { lines } = useLandingModel();
   return (
     <section id="lines" style={{ background: "#F7F7F5", padding: "48px 16px 40px" }}>
       <div className="mx-auto" style={{ maxWidth: 1200 }}>
@@ -614,13 +659,18 @@ function LinesSection({ selected, onChoose }: {
           center
         />
 
-        <div className="reveal mt-8 mx-auto flex flex-col" style={{ maxWidth: 1040, gap: 20 }}>
-          {LINES.map((line) => {
+        <div className="reveal mt-8 mx-auto flex flex-col" style={{ maxWidth: 1040, gap: 18 }}>
+          {lines.map((line) => {
             const isSelected = selected === line.id;
+            const cells = [
+              { icon: <Flame size={15} />, text: `${line.kcal} ккал`, strong: true },
+              { icon: <UtensilsCrossed size={15} />, text: line.dishesPerDay, strong: false },
+              ...line.features.map((f) => ({ icon: <Check size={13} strokeWidth={3} />, text: f, strong: false })),
+            ];
             return (
               <article
                 key={line.id}
-                className="overflow-hidden tile-trans"
+                className="overflow-hidden tile-trans flex flex-col md:flex-row"
                 style={{
                   background: line.pastel,
                   border: `1.5px solid ${isSelected ? line.accent : "rgba(14,15,14,0.06)"}`,
@@ -631,68 +681,63 @@ function LinesSection({ selected, onChoose }: {
                 }}
               >
                 <div
-                  className="overflow-hidden"
-                  style={{
-                    borderTopLeftRadius: 22,
-                    borderTopRightRadius: 22,
-                    aspectRatio: "16 / 10",
-                    background: line.pastel,
-                  }}
+                  className="md:w-[40%] md:shrink-0 relative overflow-hidden aspect-[16/10] md:aspect-auto"
+                  style={{ background: line.pastel, minHeight: 210 }}
                 >
                   <img
                     src={line.image}
-                    alt={`Пример блюд рациона ${line.id}`}
+                    alt={`Рацион ${line.id}`}
                     loading="lazy"
                     decoding="async"
                     width={1280}
-                    height={800}
-                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                    height={900}
+                    className="absolute inset-0 w-full h-full"
+                    style={{ objectFit: "cover", display: "block" }}
                   />
                 </div>
-                <div className="flex flex-col" style={{ padding: "18px 22px 20px" }}>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="grid place-items-center rounded-xl shrink-0"
-                      style={{ width: 36, height: 36, background: line.accent, color: "#FFFFFF" }}>
-                      <line.Icon size={18} />
+
+                <div className="flex-1 flex flex-col" style={{ padding: "22px 26px 22px" }}>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <div className="grid place-items-center rounded-full shrink-0"
+                      style={{ width: 50, height: 50, background: line.accent, color: "#FFFFFF" }}>
+                      <line.Icon size={24} />
                     </div>
-                    <span style={{ fontFamily: "Unbounded", fontWeight: 800, fontSize: 22, letterSpacing: "-0.02em", color: "#0E0F0E" }}>
+                    <span style={{ fontFamily: "Unbounded", fontWeight: 800, fontSize: 30, letterSpacing: "-0.03em", color: "#0E0F0E", lineHeight: 1 }}>
                       {line.id}
                     </span>
-                    <span style={{ fontFamily: "Inter", fontSize: 14, color: "#5A5F58" }}>
-                      · {line.title}
+                    <span style={{ fontFamily: "Inter", fontSize: 15, color: "#7A8076" }}>
+                      {line.title.toLowerCase()}
                     </span>
                     {line.popular && (
                       <span
                         style={{
                           background: "#0E0F0E", color: "#D4AF37",
-                          borderRadius: 50, padding: "5px 11px",
+                          borderRadius: 50, padding: "4px 10px",
                           fontFamily: "Inter", fontWeight: 700, fontSize: 10, letterSpacing: "0.08em",
                         }}
                       >ХИТ</span>
                     )}
                   </div>
 
-                  <div className="tabular mt-2 flex flex-wrap items-center" style={{ gap: 8, fontFamily: "Inter", fontSize: 13, color: "#5A5F58" }}>
-                    <span style={{ fontWeight: 600, color: "#0E0F0E" }}>{line.kcal} ккал</span>
-                    <span>·</span>
-                    <span>{line.desc}</span>
-                    <span>·</span>
-                    <span>{line.dishesPerDay}</span>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2" style={{ rowGap: 11, columnGap: 22 }}>
+                    {cells.map((c, i) => (
+                      <div key={i} className="flex items-center gap-2.5">
+                        <span className="grid place-items-center rounded-full shrink-0"
+                          style={{ width: 26, height: 26, background: "#FFFFFF", color: line.accent, boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
+                          {c.icon}
+                        </span>
+                        <span style={{ fontFamily: "Inter", fontSize: 14, fontWeight: c.strong ? 700 : 500, color: c.strong ? "#0E0F0E" : "#3A3F38" }}>
+                          {c.text}
+                        </span>
+                      </div>
+                    ))}
                   </div>
 
-                  <ul className="mt-3 space-y-1.5">
-                    {line.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2" style={{ fontFamily: "Inter", fontSize: 13.5, color: "#2A2E2A" }}>
-                        <span className="grid place-items-center rounded-full shrink-0 mt-0.5"
-                          style={{ width: 16, height: 16, background: line.accent, color: "#FFFFFF" }}>
-                          <Check size={10} strokeWidth={3} />
-                        </span>
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="mt-4" style={{ fontFamily: "Inter", fontSize: 14, color: "#5A5F58", lineHeight: 1.5 }}>
+                    {line.desc}
+                  </p>
 
-                  <div className="mt-4 flex items-center justify-between flex-wrap" style={{ gap: 12 }}>
+                  <div className="mt-5 flex items-center justify-between flex-wrap" style={{ gap: 12 }}>
                     <div className="tabular">
                       <span style={{ fontFamily: "Unbounded", fontWeight: 700, fontSize: 18, color: "#0E0F0E" }}>
                         {line.priceFrom}
@@ -705,7 +750,7 @@ function LinesSection({ selected, onChoose }: {
                       className="press inline-flex items-center justify-center gap-2"
                       style={{
                         background: "#0E0F0E", color: "#FFFFFF",
-                        height: 52, padding: "0 22px", borderRadius: 50,
+                        height: 50, padding: "0 22px", borderRadius: 50,
                         fontFamily: "Inter", fontWeight: 600, fontSize: 14,
                       }}
                     >
@@ -713,7 +758,6 @@ function LinesSection({ selected, onChoose }: {
                     </button>
                   </div>
                 </div>
-
               </article>
             );
           })}
@@ -855,302 +899,178 @@ function getNearbyDishPhotos(line: Line, day: number, selectedIndex: number, dis
   return [selected, next, previous, ...current, nextDaySeed, prevDaySeed];
 }
 
+const menuArrowBtn: CSSProperties = {
+  position: "absolute",
+  top: "33%",
+  transform: "translateY(-50%)",
+  zIndex: 3,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 38,
+  height: 38,
+  borderRadius: 999,
+  background: "rgba(255,255,255,0.92)",
+  color: "#141614",
+  border: "none",
+  cursor: "pointer",
+  boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
+};
+
 function MenuDishSlider({ dishes, line, day, onOpenDish }: { dishes: Dish[]; line: Line; day: number; onOpenDish: (d: Dish) => void }) {
-  const dishesSignature = dishes.map((d) => d.name).join("|");
+  const [emblaRef, emblaApi] = useEmblaCarousel({ align: "start", containScroll: "trimSnaps", dragFree: false });
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [scrollSnaps, setScrollSnaps] = useState<number[]>([]);
+  const pointerMoved = useRef(false);
+
+  // Загруженное фото блюда (dishes.photo) приоритетнее встроенной картинки линейки.
   const photoSignature = useMemo(
-    () => Array.from({ length: dishes.length }, (_, i) => getDishPhoto(line, i)).join("|"),
-    [dishes.length, line],
+    () => dishes.map((d, i) => d.photo || getDishPhoto(line, i)).join("|"),
+    [dishes, line],
   );
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
-  const didDragRef = useRef(false);
-  const selectedRef = useRef(0);
-  const [emblaRef, emblaApi] = useEmblaCarousel({
-    loop: false,
-    align: "start",
-    containScroll: "trimSnaps",
-    dragFree: false,
-    skipSnaps: false,
-    dragThreshold: 6,
-    duration: 18,
-  });
-  const [selected, setSelected] = useState(0);
-  const [snaps, setSnaps] = useState<number[]>([]);
-  const [canPrev, setCanPrev] = useState(false);
-  const [canNext, setCanNext] = useState(false);
 
   useEffect(() => {
-    if (!emblaApi) return;
-    const onSelect = () => {
-      const next = emblaApi.selectedScrollSnap();
-      selectedRef.current = next;
-      setSelected(next);
-      setCanPrev(emblaApi.canScrollPrev());
-      setCanNext(emblaApi.canScrollNext());
-    };
-    const onReInit = () => { setSnaps(emblaApi.scrollSnapList()); onSelect(); };
-    setSnaps(emblaApi.scrollSnapList());
-    onSelect();
-    emblaApi.on("select", onSelect);
-    emblaApi.on("reInit", onReInit);
-    return () => {
-      emblaApi.off("select", onSelect);
-      emblaApi.off("reInit", onReInit);
-    };
+    preloadDishPhotos(dishes.map((d, i) => d.photo || getDishPhoto(line, i)));
+  }, [day, line, photoSignature, dishes]);
+
+  const onSelect = useCallback(() => {
+    if (emblaApi) setSelectedIndex(emblaApi.selectedScrollSnap());
   }, [emblaApi]);
 
   useEffect(() => {
     if (!emblaApi) return;
-    const frame = requestAnimationFrame(() => {
-      const desiredSnap = selectedRef.current;
-      emblaApi.reInit();
-      const maxSnap = Math.max(0, emblaApi.scrollSnapList().length - 1);
-      const nextSnap = Math.min(desiredSnap, maxSnap);
-      emblaApi.scrollTo(nextSnap, true);
-      selectedRef.current = nextSnap;
-      setSelected(nextSnap);
-      setSnaps(emblaApi.scrollSnapList());
-      setCanPrev(emblaApi.canScrollPrev());
-      setCanNext(emblaApi.canScrollNext());
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [emblaApi, dishes.length, dishesSignature, line.id]);
+    const sync = () => {
+      setScrollSnaps(emblaApi.scrollSnapList());
+      setSelectedIndex(emblaApi.selectedScrollSnap());
+    };
+    sync();
+    emblaApi.on("select", onSelect);
+    emblaApi.on("reInit", sync);
+    return () => {
+      emblaApi.off("select", onSelect);
+      emblaApi.off("reInit", sync);
+    };
+  }, [emblaApi, onSelect]);
 
-  useEffect(() => {
-    preloadDishPhotos(getNearbyDishPhotos(line, day, selectedRef.current, dishes.length));
-  }, [day, dishes.length, line, photoSignature]);
-
+  // Меню дня сменилось — пересобрать Embla и вернуться к первому слайду.
   useEffect(() => {
     if (!emblaApi) return;
-    const preloadAroundSelection = () => {
-      preloadDishPhotos(getNearbyDishPhotos(line, day, emblaApi.selectedScrollSnap(), dishes.length));
-    };
-    preloadAroundSelection();
-    emblaApi.on("select", preloadAroundSelection);
-    emblaApi.on("settle", preloadAroundSelection);
-    return () => {
-      emblaApi.off("select", preloadAroundSelection);
-      emblaApi.off("settle", preloadAroundSelection);
-    };
-  }, [emblaApi, day, dishes.length, line, photoSignature]);
+    emblaApi.reInit();
+    emblaApi.scrollTo(0, true);
+    setScrollSnaps(emblaApi.scrollSnapList());
+    setSelectedIndex(0);
+  }, [emblaApi, day, dishes.length, photoSignature]);
 
-  const handlePointerDown = (event: React.PointerEvent) => {
-    pointerStartRef.current = { x: event.clientX, y: event.clientY };
-    didDragRef.current = false;
-  };
-
-  const handlePointerMove = (event: React.PointerEvent) => {
-    const start = pointerStartRef.current;
-    if (!start) return;
-    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8) {
-      didDragRef.current = true;
-    }
-  };
-
-  const handlePointerUp = (event: React.PointerEvent) => {
-    const start = pointerStartRef.current;
-    if (start) {
-      const dx = event.clientX - start.x;
-      const dy = event.clientY - start.y;
-      if (Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        if (dx < 0) emblaApi?.scrollNext();
-        else emblaApi?.scrollPrev();
-      }
-    }
-    pointerStartRef.current = null;
-    window.setTimeout(() => {
-      didDragRef.current = false;
-    }, 0);
-  };
-
-  const handlePointerCancel = () => {
-    pointerStartRef.current = null;
-    window.setTimeout(() => {
-      didDragRef.current = false;
-    }, 0);
-  };
-
-  const handleTouchStart = (event: React.TouchEvent) => {
-    const touch = event.touches[0];
-    if (!touch) return;
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-    didDragRef.current = false;
-  };
-
-  const handleTouchMove = (event: React.TouchEvent) => {
-    const touch = event.touches[0];
-    const start = touchStartRef.current;
-    if (!touch || !start) return;
-    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) {
-      didDragRef.current = true;
-    }
-  };
-
-  const handleTouchEnd = (event: React.TouchEvent) => {
-    const start = touchStartRef.current;
-    const touch = event.changedTouches[0];
-    if (start && touch) {
-      const dx = touch.clientX - start.x;
-      const dy = touch.clientY - start.y;
-      if (Math.abs(dx) > 34 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        if (dx < 0) emblaApi?.scrollNext();
-        else emblaApi?.scrollPrev();
-      }
-    }
-    touchStartRef.current = null;
-    window.setTimeout(() => {
-      didDragRef.current = false;
-    }, 0);
-  };
+  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
+  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
+  const multiple = scrollSnaps.length > 1;
 
   return (
-    <div
-      className="relative mt-5"
-      data-menu-slider
-      data-line={line.id}
-      data-day={day}
-      data-expected-dishes={dishes.length}
-    >
-      <div
-        className="overflow-hidden"
-        ref={emblaRef}
-        aria-label={`Блюда рациона ${line.id}`}
-        onPointerDownCapture={handlePointerDown}
-        onPointerMoveCapture={handlePointerMove}
-        onPointerUpCapture={handlePointerUp}
-        onPointerCancelCapture={handlePointerCancel}
-        onTouchStartCapture={handleTouchStart}
-        onTouchMoveCapture={handleTouchMove}
-        onTouchEndCapture={handleTouchEnd}
-        onTouchCancelCapture={() => { touchStartRef.current = null; }}
-        style={{ touchAction: "pan-y pinch-zoom" }}
-      >
-        <div className="flex" style={{ gap: 12, willChange: "transform" }}>
-          {dishes.map((d, i) => {
-            const photo = getDishPhoto(line, i);
-            return (
-              <article
-                key={`menu-slide-${i}`}
-                data-menu-slide
-                data-slide-index={i}
-                role="button"
-                tabIndex={0}
-                onClick={(event) => {
-                  if (didDragRef.current) {
-                    event.preventDefault();
-                    return;
-                  }
-                  onOpenDish(d);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onOpenDish(d);
-                  }
-                }}
-                className="press text-left flex flex-col overflow-hidden tile-trans shrink-0"
-                style={{
-                  flex: "0 0 calc(80% - 6px)",
-                  background: "#161816", border: "1px solid #2A2E2A", borderRadius: 18,
-                  cursor: "pointer",
-                }}
-              >
-                <SliderDishPhoto src={photo} alt={d.name} line={line} />
-                <div className="flex-1 flex flex-col" style={{ padding: 14 }}>
-                  <div style={{ fontFamily: "Inter", fontWeight: 700, fontSize: 10, color: line.accent, letterSpacing: "0.12em", textTransform: "uppercase" }}>
-                    {d.meal}
-                  </div>
-                  <div
-                    className="mt-1"
+    <div className="reveal mt-5" data-menu-slider data-line={line.id} data-day={day} data-expected-dishes={dishes.length}>
+      <div style={{ position: "relative" }}>
+        <div
+          className="overflow-hidden"
+          ref={emblaRef}
+          onPointerDownCapture={() => { pointerMoved.current = false; }}
+          onPointerMoveCapture={(e) => { if (e.buttons === 1) pointerMoved.current = true; }}
+        >
+          <div className="flex" style={{ gap: 14 }}>
+            {dishes.map((d, i) => {
+              const photo = d.photo || getDishPhoto(line, i);
+              return (
+                <div
+                  key={`menu-dish-${i}`}
+                  className="shrink-0 grow-0 basis-[80%] sm:basis-[47%] md:basis-[31.5%] xl:basis-[23.5%]"
+                >
+                  <article
+                    data-menu-slide
+                    data-slide-index={i}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => { if (!pointerMoved.current) onOpenDish(d); }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onOpenDish(d);
+                      }
+                    }}
+                    className="press text-left flex flex-col overflow-hidden tile-trans h-full"
                     style={{
-                      fontFamily: "Inter", fontWeight: 700, fontSize: 15, color: "#FFFFFF", lineHeight: 1.25,
-                      display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-                      overflow: "hidden", wordBreak: "break-word", minHeight: 38,
+                      background: "#161816", border: "1px solid #2A2E2A", borderRadius: 18,
+                      cursor: "pointer",
                     }}
                   >
-                    {d.name}
-                  </div>
-                  <div className="mt-2 tabular flex items-center flex-wrap" style={{ fontFamily: "Inter", fontSize: 11.5, color: "#A0A89A", gap: 8 }}>
-                    <span style={{ color: "#D4AF37", fontWeight: 700 }}>{d.kcal} ккал</span>
-                    <span style={{ opacity: 0.4 }}>·</span>
-                    <span>Б {d.p} · Ж {d.f} · У {d.c}</span>
-                  </div>
+                    <SliderDishPhoto src={photo} alt={d.name} line={line} />
+                    <div className="flex-1 flex flex-col" style={{ padding: 14 }}>
+                      <div style={{ fontFamily: "Inter", fontWeight: 700, fontSize: 10, color: line.accent, letterSpacing: "0.12em", textTransform: "uppercase" }}>
+                        {d.meal}
+                      </div>
+                      <div
+                        className="mt-1"
+                        style={{
+                          fontFamily: "Inter", fontWeight: 700, fontSize: 14.5, color: "#FFFFFF", lineHeight: 1.25,
+                          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                          overflow: "hidden", wordBreak: "break-word", minHeight: 36,
+                        }}
+                      >
+                        {d.name}
+                      </div>
+                      <div className="mt-2 tabular flex items-center flex-wrap" style={{ fontFamily: "Inter", fontSize: 11.5, color: "#A0A89A", gap: 8 }}>
+                        <span style={{ color: "#D4AF37", fontWeight: 700 }}>{d.kcal} ккал</span>
+                        <span style={{ opacity: 0.4 }}>·</span>
+                        <span>Б {d.p} · Ж {d.f} · У {d.c}</span>
+                      </div>
+                    </div>
+                  </article>
                 </div>
-              </article>
+              );
+            })}
+          </div>
+        </div>
+
+        {multiple && (
+          <>
+            <button type="button" aria-label="Предыдущее блюдо" onClick={scrollPrev} className="press" style={{ ...menuArrowBtn, left: -4 }}>
+              <ChevronLeft size={20} />
+            </button>
+            <button type="button" aria-label="Следующее блюдо" onClick={scrollNext} className="press" style={{ ...menuArrowBtn, right: -4 }}>
+              <ChevronRight size={20} />
+            </button>
+          </>
+        )}
+      </div>
+
+      {multiple && (
+        <div className="flex items-center justify-center mt-4" style={{ gap: 7 }}>
+          {scrollSnaps.map((_, i) => {
+            const active = i === selectedIndex;
+            return (
+              <button
+                key={i}
+                type="button"
+                aria-label={`Показать блюдо ${i + 1}`}
+                aria-current={active}
+                onClick={() => emblaApi?.scrollTo(i)}
+                className="press"
+                style={{
+                  height: 7, width: active ? 22 : 7, borderRadius: 999, border: "none", cursor: "pointer",
+                  padding: 0, background: active ? "#D4AF37" : "#3A3E3A",
+                  transition: "width 200ms ease, background 200ms ease",
+                }}
+              />
             );
           })}
         </div>
-      </div>
-
-
-      {/* Arrows — desktop */}
-      <button
-        type="button"
-        aria-label="Предыдущее блюдо"
-        onClick={() => emblaApi?.scrollPrev()}
-        disabled={!canPrev}
-        data-menu-prev
-        className="grid place-items-center press"
-        style={{
-          position: "absolute", top: "40%", left: 6, transform: "translateY(-50%)",
-          width: 38, height: 38, borderRadius: 999,
-          background: "rgba(255,255,255,0.95)", color: "#0E0F0E",
-          boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
-          opacity: canPrev ? 1 : 0.3, cursor: canPrev ? "pointer" : "default",
-          zIndex: 2,
-        }}
-      >
-        <ChevronLeft size={20} />
-      </button>
-      <button
-        type="button"
-        aria-label="Следующее блюдо"
-        onClick={() => emblaApi?.scrollNext()}
-        disabled={!canNext}
-        data-menu-next
-        className="grid place-items-center press"
-        style={{
-          position: "absolute", top: "40%", right: 6, transform: "translateY(-50%)",
-          width: 38, height: 38, borderRadius: 999,
-          background: "rgba(255,255,255,0.95)", color: "#0E0F0E",
-          boxShadow: "0 4px 14px rgba(0,0,0,0.35)",
-          opacity: canNext ? 1 : 0.3, cursor: canNext ? "pointer" : "default",
-          zIndex: 2,
-        }}
-      >
-        <ChevronRight size={20} />
-      </button>
-
-      {/* Dot indicators */}
-      <div className="flex items-center justify-center" style={{ gap: 6, marginTop: 14 }}>
-        {snaps.map((_, i) => {
-          const active = i === selected;
-          return (
-            <button
-              key={i}
-              type="button"
-              aria-label={`Блюдо ${i + 1}`}
-              aria-current={active}
-              onClick={() => emblaApi?.scrollTo(i)}
-              style={{
-                width: active ? 22 : 7, height: 7, borderRadius: 999,
-                background: active ? "#D4AF37" : "rgba(255,255,255,0.22)",
-                transition: "width 200ms ease, background 200ms ease",
-                padding: 0, border: "none", cursor: "pointer",
-              }}
-            />
-          );
-        })}
-      </div>
+      )}
     </div>
   );
 }
 
-
 function MenuSection({ lineId, onOpenDish, onOrder }: { lineId: LineId; onOpenDish: (d: Dish) => void; onOrder: () => void }) {
   const [day, setDay] = useState(0);
-  const line = LINES.find((l) => l.id === lineId)!;
-  const dayMeals = (WEEK_MENU[lineId] && WEEK_MENU[lineId][day]) || [];
+  const { lines, weekMenu } = useLandingModel();
+  const line = lines.find((l) => l.id === lineId) ?? lines[0];
+  const dayMeals = (weekMenu[lineId] && weekMenu[lineId][day]) || [];
   const hasMeals = dayMeals.length > 0;
 
   const totalKcal = dayMeals.reduce((s, d) => s + d.kcal, 0);
@@ -1255,7 +1175,8 @@ function MenuSection({ lineId, onOpenDish, onOrder }: { lineId: LineId; onOpenDi
 /* ────────── Dish Modal (bottom sheet) ────────── */
 
 function DishModal({ dish, onClose, onOrder }: { dish: Dish; onClose: () => void; onOrder: (line: LineId) => void }) {
-  const line = LINES.find((l) => l.id === dish.line)!;
+  const { lines } = useLandingModel();
+  const line = lines.find((l) => l.id === dish.line)!;
   const modalRef = useFocusTrap<HTMLDivElement>(true);
   const mouseDownOnBackdropRef = useRef(false);
 
@@ -1328,7 +1249,7 @@ function DishModal({ dish, onClose, onOrder }: { dish: Dish; onClose: () => void
           <X size={16} />
         </button>
         <SmartImage
-          src={line.image}
+          src={dish.photo || line.image}
           alt={dish.name}
           eager
           style={{ background: "#0E0F0E", borderRadius: "20px 20px 0 0", flexShrink: 0 }}
@@ -1359,10 +1280,25 @@ function DishModal({ dish, onClose, onOrder }: { dish: Dish; onClose: () => void
             ))}
           </div>
 
-          <p id="dish-modal-desc" style={{ fontFamily: "Inter", fontSize: 12.5, lineHeight: 1.45, color: "#C5C9BD" }}>
-            <span style={{ color: "#A0A89A", fontWeight: 600, textTransform: "uppercase", fontSize: 10, letterSpacing: "0.08em", marginRight: 6 }}>Состав:</span>
-            {dish.ingredients}
-          </p>
+          {dish.weight > 0 && (
+            <div style={{ fontFamily: "Inter", fontSize: 12.5, color: "#C5C9BD" }}>
+              <span style={{ color: "#A0A89A", fontWeight: 600, textTransform: "uppercase", fontSize: 10, letterSpacing: "0.08em", marginRight: 6 }}>Вес порции</span>
+              <span style={{ fontWeight: 700 }}>≈ {dish.weight} г</span>
+            </div>
+          )}
+
+          {dish.description && (
+            <p style={{ fontFamily: "Inter", fontSize: 12.5, lineHeight: 1.45, color: "#C5C9BD" }}>
+              {dish.description}
+            </p>
+          )}
+
+          {dish.ingredients && (
+            <p id="dish-modal-desc" style={{ fontFamily: "Inter", fontSize: 12.5, lineHeight: 1.45, color: "#C5C9BD" }}>
+              <span style={{ color: "#A0A89A", fontWeight: 600, textTransform: "uppercase", fontSize: 10, letterSpacing: "0.08em", marginRight: 6 }}>Состав:</span>
+              {dish.ingredients}
+            </p>
+          )}
 
           <button
             onClick={() => { onOrder(dish.line); onClose(); }}
@@ -1393,7 +1329,8 @@ function OrderModal({
 }) {
   const modalRef = useFocusTrap<HTMLDivElement>(true);
   const mouseDownOnBackdropRef = useRef(false);
-  const line = initialLine ? LINES.find((l) => l.id === initialLine) ?? null : null;
+  const { lines } = useLandingModel();
+  const line = initialLine ? lines.find((l) => l.id === initialLine) ?? null : null;
 
   const [period, setPeriod] = useState<string>(initialPeriod ?? "1 неделя");
   const [name, setName] = useState("");
@@ -1401,6 +1338,9 @@ function OrderModal({
   const [payment, setPayment] = useState<PaymentMethod>("Наличными");
   const [agree, setAgree] = useState(true);
   const [sent, setSent] = useState(false);
+  const sendOrder = useServerFn(createOrder);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function maskPhone(v: string) {
     const d = v.replace(/\D/g, "").replace(/^7?/, "");
@@ -1443,10 +1383,29 @@ function OrderModal({
     mouseDownOnBackdropRef.current = false;
   };
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!agree || !name.trim() || phone.replace(/\D/g, "").length < 11) return;
-    setSent(true);
+    if (!agree || !name.trim() || phone.replace(/\D/g, "").length < 11 || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await sendOrder({
+        data: {
+          name,
+          phone,
+          rationCode: line?.id ?? initialLine ?? "",
+          period,
+          payment,
+          source: "Сайт · заказ",
+        },
+      });
+      if (res.ok) setSent(true);
+      else setError(res.error ?? "Не удалось отправить заявку");
+    } catch {
+      setError("Ошибка сети, попробуйте ещё раз");
+    } finally {
+      setSending(false);
+    }
   }
 
   const inputStyle: React.CSSProperties = {
@@ -1603,19 +1562,22 @@ function OrderModal({
                 </span>
               </label>
 
+              {error && (
+                <div style={{ color: "#FF6B6B", fontFamily: "Inter", fontSize: 13, textAlign: "center" }}>{error}</div>
+              )}
               <button
                 type="submit"
-                disabled={!canSubmit}
+                disabled={!canSubmit || sending}
                 className="press w-full inline-flex items-center justify-center gap-2"
                 style={{
                   height: 52, borderRadius: 50,
-                  background: canSubmit ? "linear-gradient(180deg,#E6C04A 0%,#D4AF37 100%)" : "rgba(212,175,55,0.4)",
+                  background: canSubmit && !sending ? "linear-gradient(180deg,#E6C04A 0%,#D4AF37 100%)" : "rgba(212,175,55,0.4)",
                   color: "#0E0F0E", fontFamily: "Inter", fontWeight: 700, fontSize: 15,
-                  letterSpacing: "-0.01em", cursor: canSubmit ? "pointer" : "not-allowed",
-                  boxShadow: canSubmit ? "0 8px 24px rgba(212,175,55,0.28)" : "none",
+                  letterSpacing: "-0.01em", cursor: canSubmit && !sending ? "pointer" : "not-allowed",
+                  boxShadow: canSubmit && !sending ? "0 8px 24px rgba(212,175,55,0.28)" : "none",
                 }}
               >
-                Заказать <ArrowRight size={16} />
+                {sending ? "Отправка…" : "Заказать"} <ArrowRight size={16} />
               </button>
             </form>
           )}
@@ -1637,6 +1599,7 @@ function Calculator({ onOrder }: { onOrder: (line: LineId) => void }) {
   const [act, setAct] = useState(1.375);
   const [goal, setGoal] = useState<"loss" | "keep" | "gain">("keep");
   const [result, setResult] = useState<{ kcal: number; line: LineId } | null>(null);
+  const { lines } = useLandingModel();
 
   function compute() {
     const a = Math.max(14, Math.min(100, age || 0));
@@ -1790,7 +1753,7 @@ function Calculator({ onOrder }: { onOrder: (line: LineId) => void }) {
                     Рацион {result.line}
                   </div>
                   <div className="mt-1" style={{ fontFamily: "Inter", fontSize: 13, color: "#9AA197" }}>
-                    {LINES.find(l => l.id === result.line)?.desc}
+                    {lines.find(l => l.id === result.line)?.desc}
                   </div>
                 </div>
 
@@ -1825,10 +1788,6 @@ function Calculator({ onOrder }: { onOrder: (line: LineId) => void }) {
 
 /* ────────── Subscriptions ────────── */
 
-const LINE_DAY_PRICE: Record<LineId, number> = {
-  LIGHT: 750, BALANCE: 850, POWER: 950, MOM: 900, PRO: 1100,
-};
-
 function formatRub(n: number) {
   return n.toLocaleString("ru-RU").replace(/,/g, " ") + " ₽";
 }
@@ -1848,9 +1807,10 @@ function Subscription({
     { id: "1 месяц",  label: "Месяц",  suffix: "× 30 дней", mult: 30, discount: 0.20, hot: true },
   ];
 
-  const line = LINES.find((l) => l.id === selectedLine)!;
+  const { lines, lineDayPrice, contacts, delivery } = useLandingModel();
+  const line = lines.find((l) => l.id === selectedLine) ?? lines[0];
   const cur = periods.find((p) => p.id === period)!;
-  const dayPrice = LINE_DAY_PRICE[selectedLine];
+  const dayPrice = lineDayPrice[selectedLine] ?? 0;
   const total = Math.round((dayPrice * cur.mult * (1 - cur.discount)) / 10) * 10;
   const oldTotal = cur.discount > 0 ? dayPrice * cur.mult : null;
 
@@ -1972,7 +1932,7 @@ function Subscription({
             Заказать
           </button>
 
-          <a href="https://max.ru" target="_blank" rel="noopener noreferrer"
+          <a href={contacts.maxUrl} target="_blank" rel="noopener noreferrer"
             className="press mt-3 w-full inline-flex items-center justify-center"
             style={{
               gap: 10, height: 52, borderRadius: 50, background: "transparent",
@@ -1985,7 +1945,7 @@ function Subscription({
             Написать в MAX
           </a>
 
-          <a href="https://wa.me/79966100006" target="_blank" rel="noopener noreferrer"
+          <a href={contacts.whatsapp} target="_blank" rel="noopener noreferrer"
             className="press mt-3 w-full inline-flex items-center justify-center"
             style={{
               gap: 10, height: 52, borderRadius: 50, background: "transparent",
@@ -2002,7 +1962,7 @@ function Subscription({
             <Truck size={36} color="#7CB342" strokeWidth={1.5} />
             <div>
               <div style={{ fontFamily: "Inter", fontWeight: 700, fontSize: 14, color: "#FFFFFF" }}>Бесплатная доставка</div>
-              <div style={{ fontFamily: "Inter", fontSize: 13, color: "#7A8278" }}>с 17:00 до 21:00</div>
+              <div style={{ fontFamily: "Inter", fontSize: 13, color: "#7A8278" }}>{delivery}</div>
             </div>
           </div>
         </div>
@@ -2014,6 +1974,7 @@ function Subscription({
 /* ────────── Delivery ────────── */
 
 function Delivery({ onAsk }: { onAsk: () => void }) {
+  const { delivery } = useLandingModel();
   return (
     <section id="delivery" style={{ background: "#FFFFFF", padding: "48px 16px" }}>
       <div className="mx-auto" style={{ maxWidth: 1200 }}>
@@ -2034,7 +1995,7 @@ function Delivery({ onAsk }: { onAsk: () => void }) {
               Бесплатно по Ростову
             </div>
             <div className="mt-1" style={{ fontFamily: "Inter", fontSize: 14, color: "#555", lineHeight: 1.5 }}>
-              Доставка с 17:00 до 21:00, курьер предварительно позвонит
+              Доставка {delivery}, курьер предварительно позвонит
             </div>
           </div>
 
@@ -2068,6 +2029,9 @@ function CantDecideSection() {
   const [phone, setPhone] = useState("+7 ");
   const [agree, setAgree] = useState(true);
   const [sent, setSent] = useState(false);
+  const sendOrder = useServerFn(createOrder);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function maskPhone(v: string) {
     const d = v.replace(/\D/g, "").replace(/^7?/, "");
@@ -2080,10 +2044,20 @@ function CantDecideSection() {
     return out;
   }
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!agree) return;
-    setSent(true);
+    if (!agree || phone.replace(/\D/g, "").length < 11 || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      const res = await sendOrder({ data: { phone, source: "Сайт · подбор" } });
+      if (res.ok) setSent(true);
+      else setError(res.error ?? "Не удалось отправить заявку");
+    } catch {
+      setError("Ошибка сети, попробуйте ещё раз");
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -2135,17 +2109,20 @@ function CantDecideSection() {
                 <a href="/consent" style={{ color: "#D4AF37", textDecoration: "underline" }}>согласие на обработку персональных данных</a>
               </span>
             </label>
+            {error && (
+              <div style={{ color: "#FF6B6B", fontFamily: "Inter", fontSize: 13, textAlign: "center" }}>{error}</div>
+            )}
             <button
               type="submit"
-              disabled={!agree}
+              disabled={!agree || sending}
               className="press"
               style={{
-                height: 52, borderRadius: 50, background: agree ? "#D4AF37" : "rgba(212,175,55,0.4)",
+                height: 52, borderRadius: 50, background: agree && !sending ? "#D4AF37" : "rgba(212,175,55,0.4)",
                 color: "#0E0F0E", fontFamily: "Inter", fontWeight: 700, fontSize: 15,
-                letterSpacing: "-0.01em", cursor: agree ? "pointer" : "not-allowed",
+                letterSpacing: "-0.01em", cursor: agree && !sending ? "pointer" : "not-allowed",
               }}
             >
-              Хочу получить
+              {sending ? "Отправка…" : "Хочу получить"}
             </button>
           </form>
         )}
@@ -2156,6 +2133,7 @@ function CantDecideSection() {
 
 function FAQSection() {
   const [open, setOpen] = useState<number | null>(0);
+  const { faq } = useLandingModel();
 
   return (
     <section id="faq" style={{ background: "#0E0F0E", padding: "48px 16px" }}>
@@ -2170,7 +2148,7 @@ function FAQSection() {
         />
 
         <div className="reveal mt-7">
-          {FAQ.map((item, i) => {
+          {faq.map((item, i) => {
             const isOpen = open === i;
             return (
               <div key={item.q} style={{ borderBottom: "1px solid #2A2E2A" }}>
@@ -2208,222 +2186,13 @@ function FAQSection() {
   );
 }
 
-/* ────────── Order Form (minimal — 3 fields) ────────── */
-
-type OrderState = {
-  name: string; phone: string; telegram: string; address: string; line: LineId; period: string;
-};
-
-function OrderForm({ initial, onUpdate }: { initial: OrderState; onUpdate: (s: OrderState) => void }) {
-  const [state, setState] = useState(initial);
-  const [sent, setSent] = useState(false);
-  const [addrSuggest, setAddrSuggest] = useState<string[]>([]);
-  useEffect(() => { setState(initial); }, [initial]);
-
-  // Address autocomplete via OpenStreetMap (no API key). Debounced + Rostov-bounded.
-  useEffect(() => {
-    const q = state.address.trim();
-    if (q.length < 3) { setAddrSuggest([]); return; }
-    const ctrl = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const url = `https://nominatim.openstreetmap.org/search?format=json&accept-language=ru&countrycodes=ru&limit=5&q=${encodeURIComponent("Ростов-на-Дону, " + q)}`;
-        const r = await fetch(url, { signal: ctrl.signal, headers: { "Accept": "application/json" } });
-        if (!r.ok) return;
-        const data: Array<{ display_name: string }> = await r.json();
-        setAddrSuggest(data.map((d) => d.display_name).slice(0, 5));
-      } catch { /* ignore */ }
-    }, 350);
-    return () => { ctrl.abort(); clearTimeout(t); };
-  }, [state.address]);
-
-  function set<K extends keyof OrderState>(k: K, v: OrderState[K]) {
-    const next = { ...state, [k]: v }; setState(next); onUpdate(next);
-  }
-
-  function maskPhone(v: string) {
-    const d = v.replace(/\D/g, "").slice(0, 11);
-    if (!d) return "";
-    let out = "+7 ";
-    if (d.length > 1) out += "(" + d.slice(1, 4);
-    if (d.length >= 4) out += ") " + d.slice(4, 7);
-    if (d.length >= 7) out += "-" + d.slice(7, 9);
-    if (d.length >= 9) out += "-" + d.slice(9, 11);
-    return out;
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    setSent(true);
-  }
-
-  const fieldStyle: React.CSSProperties = {
-    background: "#161816", border: "1px solid #2A2E2A", borderRadius: 14,
-    padding: "0 16px", fontFamily: "Inter", fontWeight: 500, fontSize: 15,
-    color: "#FFFFFF", height: 54, width: "100%", outline: "none",
-    transition: "border-color 180ms ease",
-  };
-
-  const line = LINES.find((l) => l.id === state.line)!;
-
-  return (
-    <section id="order-form" style={{
-      position: "relative",
-      background: "#0E0F0E",
-      padding: "56px 16px 72px",
-      overflow: "hidden",
-    }}>
-      {/* Gradient overlay */}
-      <div className="absolute inset-0 pointer-events-none" style={{
-        background: "radial-gradient(circle at 80% 0%, rgba(46,125,50,0.18) 0%, transparent 50%), radial-gradient(circle at 0% 100%, rgba(212,175,55,0.1) 0%, transparent 50%)",
-      }} />
-
-      <div className="relative mx-auto" style={{ maxWidth: 520 }}>
-        <SectionHeader
-          eyebrow="Заявка"
-          title="Оставь заявку"
-          desc="Менеджер напишет в Telegram за 30 минут"
-          dark
-          accent="#D4AF37"
-          center
-        />
-
-        {/* Selected ration badge */}
-        <div className="reveal mt-5 flex justify-center">
-          <div className="inline-flex items-center gap-2 rounded-full"
-            style={{
-              background: "rgba(212,175,55,0.12)", border: "1px solid rgba(212,175,55,0.4)",
-              padding: "8px 14px",
-            }}>
-            <line.Icon size={14} color="#D4AF37" />
-            <span style={{ fontFamily: "Inter", fontSize: 12.5, color: "#E8C46B", fontWeight: 600 }}>
-              Выбран рацион
-            </span>
-            <span style={{ fontFamily: "Unbounded", fontSize: 12.5, color: "#D4AF37", fontWeight: 800, letterSpacing: "0.02em" }}>
-              {state.line}
-            </span>
-            <span style={{ color: "#7A8278", fontFamily: "Inter", fontSize: 12 }}>· {state.period}</span>
-          </div>
-        </div>
-
-        {sent ? (
-          <div className="reveal in mt-6 animate-fade-in" style={{
-            background: "#161816", border: "1px solid #2A2E2A", borderRadius: 22, padding: 22,
-          }}>
-            <div className="flex items-center gap-3">
-              <div className="grid place-items-center rounded-full shrink-0 check-pop"
-                style={{ width: 48, height: 48, background: "#2E7D32", boxShadow: "0 8px 22px -6px rgba(46,125,50,0.5)" }}>
-                <Check size={24} color="#FFFFFF" strokeWidth={3} />
-              </div>
-              <div className="min-w-0">
-                <div style={{ fontFamily: "Unbounded", fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em", color: "#FFFFFF" }}>
-                  Заявка принята
-                </div>
-                <div className="mt-0.5" style={{ fontFamily: "Inter", fontSize: 13, color: "#A0A89A" }}>
-                  Напишем в Telegram за 30 минут
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 rounded-2xl" style={{ background: "#0E0F0E", border: "1px solid #2A2E2A", padding: 16 }}>
-              <div style={{ fontFamily: "Inter", fontSize: 10.5, color: "#7A8278", letterSpacing: "0.12em", textTransform: "uppercase" }}>
-                Ваш заказ
-              </div>
-              <dl className="mt-2 space-y-1.5" style={{ fontFamily: "Inter", fontSize: 13.5 }}>
-                {[
-                  ["Имя", state.name || "—"],
-                  ["Телефон", state.phone || "—"],
-                  ["Telegram", state.telegram || "—"],
-                  ["Адрес", state.address || "—"],
-                  ["Рацион", `${state.line} · ${line.title}`],
-                  ["Период", state.period],
-                ].map(([k, v]) => (
-                  <div key={k} className="flex gap-3 justify-between">
-                    <dt style={{ color: "#7A8278" }}>{k}</dt>
-                    <dd className="text-right min-w-0" style={{ color: "#FFFFFF", fontWeight: 500, wordBreak: "break-word" }}>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-
-            <button
-              onClick={() => setSent(false)}
-              className="press mt-4 w-full"
-              style={{
-                height: 52, borderRadius: 50,
-                background: "transparent", border: "1px solid #2A2E2A",
-                color: "#FFFFFF", fontFamily: "Inter", fontWeight: 600, fontSize: 14,
-              }}
-            >
-              Изменить заявку
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={submit} className="reveal mt-6 space-y-3">
-            <input style={fieldStyle} placeholder="Ваше имя" value={state.name} onChange={(e) => set("name", e.target.value)} required
-              onFocus={(e) => e.currentTarget.style.borderColor = "#D4AF37"}
-              onBlur={(e) => e.currentTarget.style.borderColor = "#2A2E2A"} />
-            <input style={fieldStyle} type="tel" placeholder="+7 (000) 000-00-00" value={state.phone}
-              onChange={(e) => set("phone", maskPhone(e.target.value))} required
-              onFocus={(e) => e.currentTarget.style.borderColor = "#D4AF37"}
-              onBlur={(e) => e.currentTarget.style.borderColor = "#2A2E2A"} />
-            <div style={{ position: "relative" }}>
-              <span style={{
-                position: "absolute", left: 16, top: "50%", transform: "translateY(-50%)",
-                fontFamily: "Inter", color: "#7A8278", fontSize: 15, pointerEvents: "none",
-              }}>@</span>
-              <input
-                style={{ ...fieldStyle, paddingLeft: 32 }}
-                placeholder="username"
-                value={state.telegram.replace(/^@/, "")}
-                onChange={(e) => set("telegram", e.target.value.replace(/^@/, ""))}
-                onFocus={(e) => e.currentTarget.style.borderColor = "#D4AF37"}
-                onBlur={(e) => e.currentTarget.style.borderColor = "#2A2E2A"}
-              />
-            </div>
-            <input
-              style={fieldStyle}
-              type="text"
-              list="addr-suggest"
-              autoComplete="street-address"
-              placeholder="Адрес доставки: ул., дом, кв."
-              value={state.address}
-              onChange={(e) => set("address", e.target.value)}
-              required
-              onFocus={(e) => e.currentTarget.style.borderColor = "#D4AF37"}
-              onBlur={(e) => e.currentTarget.style.borderColor = "#2A2E2A"}
-            />
-            <datalist id="addr-suggest">
-              {addrSuggest.map((s) => <option key={s} value={s} />)}
-            </datalist>
-
-
-            <button type="submit" className="press"
-              style={{
-                marginTop: 8,
-                width: "100%", height: 52, borderRadius: 50,
-                background: "#D4AF37", color: "#0E0F0E",
-                fontFamily: "Unbounded", fontWeight: 700, fontSize: 15, letterSpacing: "-0.01em",
-                boxShadow: "0 14px 32px -10px rgba(212,175,55,0.55)",
-              }}>
-              Отправить заявку
-            </button>
-            <p className="text-center" style={{ marginTop: 8, fontFamily: "Inter", fontSize: 11, color: "#7A8278" }}>
-              Нажимая кнопку, вы соглашаетесь с политикой конфиденциальности
-            </p>
-          </form>
-        )}
-      </div>
-    </section>
-  );
-}
-
 /* ────────── Footer ────────── */
 
 function Footer() {
   const labelStyle = { fontFamily: "Unbounded", fontWeight: 700, fontSize: 13, letterSpacing: "0.08em", color: "#FFFFFF", textTransform: "uppercase" as const, marginBottom: 16 };
   const linkStyle = { fontFamily: "Inter", fontSize: 14, color: "#A0A89A", lineHeight: 1.8, display: "block" as const };
   const socialStyle = { width: 40, height: 40, background: "#1A1E1A", color: "#D4AF37", borderRadius: 999, display: "grid", placeItems: "center" } as const;
+  const { contacts } = useLandingModel();
 
   return (
     <footer id="footer" style={{ background: "#0A0B0A", borderTop: "1px solid #1A1E1A", padding: "56px 16px 32px" }}>
@@ -2435,12 +2204,6 @@ function Footer() {
             <p className="mt-3" style={{ fontFamily: "Inter", fontSize: 14, color: "#A0A89A", maxWidth: 280, lineHeight: 1.6 }}>
               Доставка здорового питания
             </p>
-            <p className="mt-5" style={{ fontFamily: "Inter", fontSize: 13, color: "#7A8076" }}>
-              ИП Иванов И.И.
-            </p>
-            <a href="#" style={{ fontFamily: "Inter", fontSize: 13, color: "#D4AF37", textDecoration: "underline", marginTop: 6, display: "inline-block" }}>
-              Посмотреть реквизиты
-            </a>
           </div>
 
           {/* Middle */}
@@ -2449,26 +2212,32 @@ function Footer() {
             <a href="/offer" style={linkStyle}>Публичная оферта</a>
             <a href="/privacy" style={linkStyle}>Политика обработки персональных данных</a>
             <a href="/consent" style={linkStyle}>Согласие на обработку персональных данных</a>
+            <a href="/terms" style={linkStyle}>Пользовательское соглашение</a>
           </div>
 
           {/* Right */}
           <div>
             <div style={labelStyle}>Контакты</div>
-            <div style={{ ...linkStyle, color: "#C5C9BD" }}>г. Ростов-на-Дону</div>
-            <a href="tel:+79966100006" style={{ fontFamily: "Inter", fontWeight: 600, fontSize: 18, color: "#D4AF37", display: "inline-block", marginTop: 6 }}>
-              +7 (996) 610-00-06
+            <div style={{ ...linkStyle, color: "#C5C9BD" }}>{contacts.address}</div>
+            <a href={contacts.phoneHref} style={{ fontFamily: "Inter", fontWeight: 600, fontSize: 18, color: "#D4AF37", display: "inline-block", marginTop: 6 }}>
+              {contacts.phone}
             </a>
+            {contacts.email && (
+              <a href={`mailto:${contacts.email}`} style={{ ...linkStyle, color: "#A0A89A", marginTop: 4 }}>
+                {contacts.email}
+              </a>
+            )}
             <div className="mt-5 flex" style={{ gap: 10 }}>
-              <a href="#" aria-label="MAX" target="_blank" rel="noopener noreferrer" style={socialStyle}>
+              <a href={contacts.maxUrl} aria-label="MAX" target="_blank" rel="noopener noreferrer" style={socialStyle}>
                 <span style={{ fontFamily: "Inter", fontWeight: 800, fontSize: 13, color: "#D4AF37" }}>М</span>
               </a>
-              <a href="#" aria-label="Telegram" target="_blank" rel="noopener noreferrer" style={socialStyle}>
+              <a href={contacts.telegramUrl} aria-label="Telegram" target="_blank" rel="noopener noreferrer" style={socialStyle}>
                 <Send size={18} />
               </a>
-              <a href="#" aria-label="WhatsApp" target="_blank" rel="noopener noreferrer" style={socialStyle}>
+              <a href={contacts.whatsapp} aria-label="WhatsApp" target="_blank" rel="noopener noreferrer" style={socialStyle}>
                 <MessageCircle size={18} />
               </a>
-              <a href="#" aria-label="Instagram" target="_blank" rel="noopener noreferrer" style={socialStyle}>
+              <a href={contacts.instagram || "#"} aria-label="Instagram" target="_blank" rel="noopener noreferrer" style={socialStyle}>
                 <Instagram size={18} />
               </a>
             </div>
@@ -2477,7 +2246,7 @@ function Footer() {
 
         <div className="mt-10 pt-6 flex flex-wrap items-center justify-between" style={{ borderTop: "1px solid #1A1E1A", gap: 12 }}>
           <div style={{ fontFamily: "Inter", fontSize: 12, color: "#555" }}>
-            © 2026 Fitera. Все права защищены
+            © {new Date().getFullYear()} {contacts.companyName}. Все права защищены
           </div>
           <div style={{ fontFamily: "Inter", fontSize: 12, color: "#555" }}>
             Разработка — <a href="https://neeklo.ru" target="_blank" rel="noopener noreferrer" style={{ color: "#A0A89A", textDecoration: "underline" }}>neeklo.ru</a>
@@ -2590,11 +2359,25 @@ function useActiveSection(ids: string[]) {
 
 function Landing() {
   useReveal();
+  const data = Route.useLoaderData();
+  const model = useMemo(() => buildLandingModel(data), [data]);
+  // Дефолтная линейка берётся из данных (популярная → первая), а не из литерала "POWER":
+  // иначе переименование/выключение POWER в админке роняло бы страницу.
+  const initialLine = ((data.rations.find((r) => r.popular) ?? data.rations[0])?.code ?? "POWER") as LineId;
   const [dish, setDish] = useState<Dish | null>(null);
-  const [selectedLine, setSelectedLine] = useState<LineId>("POWER");
-  const [openLine, setOpenLine] = useState<LineId | null>("POWER");
+  const [selectedLine, setSelectedLine] = useState<LineId>(initialLine);
+  const [openLine, setOpenLine] = useState<LineId | null>(initialLine);
   const [orderModal, setOrderModal] = useState<{ line: LineId | null; period?: string } | null>(null);
   const active = useActiveSection(["top", "lines", "menu", "calc", "subs", "delivery", "faq", "cant-decide"]);
+
+  // Самолечение: если выбранной линейки больше нет (админ переименовал/выключил) — откатываемся на первую.
+  useEffect(() => {
+    if (model.lines.length && !model.lines.some((l) => l.id === selectedLine)) {
+      const fallback = model.lines[0].id;
+      setSelectedLine(fallback);
+      setOpenLine((cur) => (cur && model.lines.some((l) => l.id === cur) ? cur : fallback));
+    }
+  }, [model.lines, selectedLine]);
 
   // Telegram Mini App viewport — try to expand & set theme
   const tgInitRan = useRef(false);
@@ -2637,7 +2420,8 @@ function Landing() {
   }
 
   return (
-    <div className="has-bottom-bar" style={{ background: "#0E0F0E", minHeight: "100vh" }}>
+    <LandingDataContext.Provider value={model}>
+      <div className="has-bottom-bar" style={{ background: "#0E0F0E", minHeight: "100vh" }}>
       <ScrollProgress />
       <Navbar onOrder={() => openOrder()} />
       <main>
@@ -2669,7 +2453,8 @@ function Landing() {
         onTab={(_id, hash) => scrollTo(hash.slice(1))}
         onOrder={() => openOrder()}
       />
-    </div>
+      </div>
+    </LandingDataContext.Provider>
   );
 }
 

@@ -14,6 +14,15 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as OfferRouteImport } from './routes/offer'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminLoginRouteImport } from './routes/admin/login'
+import { Route as AdminAuthedRouteImport } from './routes/admin/_authed'
+import { Route as AdminAuthedIndexRouteImport } from './routes/admin/_authed/index'
+import { Route as AdminAuthedSettingsRouteImport } from './routes/admin/_authed/settings'
+import { Route as AdminAuthedRationsRouteImport } from './routes/admin/_authed/rations'
+import { Route as AdminAuthedOrdersRouteImport } from './routes/admin/_authed/orders'
+import { Route as AdminAuthedLegalRouteImport } from './routes/admin/_authed/legal'
+import { Route as AdminAuthedFaqRouteImport } from './routes/admin/_authed/faq'
+import { Route as AdminAuthedDishesRouteImport } from './routes/admin/_authed/dishes'
 
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
@@ -40,6 +49,51 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/admin/login',
+  path: '/admin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAuthedRoute = AdminAuthedRouteImport.update({
+  id: '/admin/_authed',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAuthedIndexRoute = AdminAuthedIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
+const AdminAuthedSettingsRoute = AdminAuthedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
+const AdminAuthedRationsRoute = AdminAuthedRationsRouteImport.update({
+  id: '/rations',
+  path: '/rations',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
+const AdminAuthedOrdersRoute = AdminAuthedOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
+const AdminAuthedLegalRoute = AdminAuthedLegalRouteImport.update({
+  id: '/legal',
+  path: '/legal',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
+const AdminAuthedFaqRoute = AdminAuthedFaqRouteImport.update({
+  id: '/faq',
+  path: '/faq',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
+const AdminAuthedDishesRoute = AdminAuthedDishesRouteImport.update({
+  id: '/dishes',
+  path: '/dishes',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +101,15 @@ export interface FileRoutesByFullPath {
   '/offer': typeof OfferRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin': typeof AdminAuthedRouteWithChildren
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/dishes': typeof AdminAuthedDishesRoute
+  '/admin/faq': typeof AdminAuthedFaqRoute
+  '/admin/legal': typeof AdminAuthedLegalRoute
+  '/admin/orders': typeof AdminAuthedOrdersRoute
+  '/admin/rations': typeof AdminAuthedRationsRoute
+  '/admin/settings': typeof AdminAuthedSettingsRoute
+  '/admin/': typeof AdminAuthedIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +117,14 @@ export interface FileRoutesByTo {
   '/offer': typeof OfferRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/dishes': typeof AdminAuthedDishesRoute
+  '/admin/faq': typeof AdminAuthedFaqRoute
+  '/admin/legal': typeof AdminAuthedLegalRoute
+  '/admin/orders': typeof AdminAuthedOrdersRoute
+  '/admin/rations': typeof AdminAuthedRationsRoute
+  '/admin/settings': typeof AdminAuthedSettingsRoute
+  '/admin': typeof AdminAuthedIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +133,64 @@ export interface FileRoutesById {
   '/offer': typeof OfferRoute
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
+  '/admin/_authed': typeof AdminAuthedRouteWithChildren
+  '/admin/login': typeof AdminLoginRoute
+  '/admin/_authed/dishes': typeof AdminAuthedDishesRoute
+  '/admin/_authed/faq': typeof AdminAuthedFaqRoute
+  '/admin/_authed/legal': typeof AdminAuthedLegalRoute
+  '/admin/_authed/orders': typeof AdminAuthedOrdersRoute
+  '/admin/_authed/rations': typeof AdminAuthedRationsRoute
+  '/admin/_authed/settings': typeof AdminAuthedSettingsRoute
+  '/admin/_authed/': typeof AdminAuthedIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/consent' | '/offer' | '/privacy' | '/terms'
+  fullPaths:
+    | '/'
+    | '/consent'
+    | '/offer'
+    | '/privacy'
+    | '/terms'
+    | '/admin'
+    | '/admin/login'
+    | '/admin/dishes'
+    | '/admin/faq'
+    | '/admin/legal'
+    | '/admin/orders'
+    | '/admin/rations'
+    | '/admin/settings'
+    | '/admin/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/consent' | '/offer' | '/privacy' | '/terms'
-  id: '__root__' | '/' | '/consent' | '/offer' | '/privacy' | '/terms'
+  to:
+    | '/'
+    | '/consent'
+    | '/offer'
+    | '/privacy'
+    | '/terms'
+    | '/admin/login'
+    | '/admin/dishes'
+    | '/admin/faq'
+    | '/admin/legal'
+    | '/admin/orders'
+    | '/admin/rations'
+    | '/admin/settings'
+    | '/admin'
+  id:
+    | '__root__'
+    | '/'
+    | '/consent'
+    | '/offer'
+    | '/privacy'
+    | '/terms'
+    | '/admin/_authed'
+    | '/admin/login'
+    | '/admin/_authed/dishes'
+    | '/admin/_authed/faq'
+    | '/admin/_authed/legal'
+    | '/admin/_authed/orders'
+    | '/admin/_authed/rations'
+    | '/admin/_authed/settings'
+    | '/admin/_authed/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +199,8 @@ export interface RootRouteChildren {
   OfferRoute: typeof OfferRoute
   PrivacyRoute: typeof PrivacyRoute
   TermsRoute: typeof TermsRoute
+  AdminAuthedRoute: typeof AdminAuthedRouteWithChildren
+  AdminLoginRoute: typeof AdminLoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,8 +240,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/admin/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/_authed': {
+      id: '/admin/_authed'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminAuthedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/_authed/': {
+      id: '/admin/_authed/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminAuthedIndexRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
+    '/admin/_authed/settings': {
+      id: '/admin/_authed/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminAuthedSettingsRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
+    '/admin/_authed/rations': {
+      id: '/admin/_authed/rations'
+      path: '/rations'
+      fullPath: '/admin/rations'
+      preLoaderRoute: typeof AdminAuthedRationsRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
+    '/admin/_authed/orders': {
+      id: '/admin/_authed/orders'
+      path: '/orders'
+      fullPath: '/admin/orders'
+      preLoaderRoute: typeof AdminAuthedOrdersRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
+    '/admin/_authed/legal': {
+      id: '/admin/_authed/legal'
+      path: '/legal'
+      fullPath: '/admin/legal'
+      preLoaderRoute: typeof AdminAuthedLegalRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
+    '/admin/_authed/faq': {
+      id: '/admin/_authed/faq'
+      path: '/faq'
+      fullPath: '/admin/faq'
+      preLoaderRoute: typeof AdminAuthedFaqRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
+    '/admin/_authed/dishes': {
+      id: '/admin/_authed/dishes'
+      path: '/dishes'
+      fullPath: '/admin/dishes'
+      preLoaderRoute: typeof AdminAuthedDishesRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
   }
 }
+
+interface AdminAuthedRouteChildren {
+  AdminAuthedDishesRoute: typeof AdminAuthedDishesRoute
+  AdminAuthedFaqRoute: typeof AdminAuthedFaqRoute
+  AdminAuthedLegalRoute: typeof AdminAuthedLegalRoute
+  AdminAuthedOrdersRoute: typeof AdminAuthedOrdersRoute
+  AdminAuthedRationsRoute: typeof AdminAuthedRationsRoute
+  AdminAuthedSettingsRoute: typeof AdminAuthedSettingsRoute
+  AdminAuthedIndexRoute: typeof AdminAuthedIndexRoute
+}
+
+const AdminAuthedRouteChildren: AdminAuthedRouteChildren = {
+  AdminAuthedDishesRoute: AdminAuthedDishesRoute,
+  AdminAuthedFaqRoute: AdminAuthedFaqRoute,
+  AdminAuthedLegalRoute: AdminAuthedLegalRoute,
+  AdminAuthedOrdersRoute: AdminAuthedOrdersRoute,
+  AdminAuthedRationsRoute: AdminAuthedRationsRoute,
+  AdminAuthedSettingsRoute: AdminAuthedSettingsRoute,
+  AdminAuthedIndexRoute: AdminAuthedIndexRoute,
+}
+
+const AdminAuthedRouteWithChildren = AdminAuthedRoute._addFileChildren(
+  AdminAuthedRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -125,7 +336,19 @@ const rootRouteChildren: RootRouteChildren = {
   OfferRoute: OfferRoute,
   PrivacyRoute: PrivacyRoute,
   TermsRoute: TermsRoute,
+  AdminAuthedRoute: AdminAuthedRouteWithChildren,
+  AdminLoginRoute: AdminLoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

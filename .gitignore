@@ -30,3 +30,18 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Env & secrets (repo is public — never commit)
+.env
+.env.*
+!.env.example
+
+# Local file uploads (dish photos, hero bg)
+/uploads
+/public/uploads
+
+# Test/automation artifacts
+.playwright-mcp/
+
+# Client documents (ТЗ и т.п.) — не коммитить в публичный репо
+*.docx

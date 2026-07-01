@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /admin
 
 Sitemap: https://fitera-fuel-hub.lovable.app/sitemap.xml

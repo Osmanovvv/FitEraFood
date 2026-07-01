@@ -1,0 +1,16 @@
+# Нормализация окончаний строк: всегда LF (убирает CRLF-шум на Windows).
+* text=auto eol=lf
+
+# Бинарные файлы — не трогать.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.svg text
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.lock binary
+bun.lock binary

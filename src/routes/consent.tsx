@@ -1,35 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { LegalPage } from "./privacy";
+
+import { LegalPage } from "../components/LegalPage";
+import { getLegalPage } from "../fn/admin-legal";
+import { SITE_URL } from "../lib/site";
 
 export const Route = createFileRoute("/consent")({
-  head: () => ({
+  loader: async () => getLegalPage({ data: { slug: "consent" } }),
+  head: ({ loaderData }) => ({
     meta: [
-      { title: "Согласие на обработку персональных данных — FITERA" },
-      { name: "description", content: "Согласие на обработку персональных данных пользователей FITERA." },
+      { title: `${loaderData?.title ?? "Согласие на обработку персональных данных"} — FITERA` },
+      { name: "description", content: loaderData?.metaDescription ?? "" },
+      { property: "og:title", content: `${loaderData?.title ?? "Согласие на обработку персональных данных"} — FITERA` },
+      { property: "og:description", content: loaderData?.metaDescription ?? "" },
       { name: "robots", content: "index, follow" },
-      { property: "og:title", content: "Согласие на обработку персональных данных — FITERA" },
-      { property: "og:description", content: "Условия согласия на обработку персональных данных клиентов FITERA." },
-      { property: "og:url", content: "https://fitera-fuel-hub.lovable.app/consent" },
+      { property: "og:url", content: `${SITE_URL}/consent` },
     ],
-    links: [{ rel: "canonical", href: "https://fitera-fuel-hub.lovable.app/consent" }],
+    links: [{ rel: "canonical", href: `${SITE_URL}/consent` }],
   }),
   component: ConsentPage,
 });
 
 function ConsentPage() {
-  return (
-    <LegalPage title="Согласие на обработку персональных данных">
-      <p>Оформляя заказ на сайте FITERA, пользователь даёт своё согласие на обработку персональных данных в соответствии с Федеральным законом от 27.07.2006 № 152-ФЗ «О персональных данных».</p>
-      <h2>1. Перечень данных</h2>
-      <p>Имя, номер телефона, адрес доставки, контактные данные в мессенджерах (Telegram, WhatsApp).</p>
-      <h2>2. Цели обработки</h2>
-      <p>Оформление, подтверждение и доставка заказов, информирование о статусе заказа, обратная связь с клиентом, исполнение договорных обязательств.</p>
-      <h2>3. Действия с данными</h2>
-      <p>Сбор, запись, систематизация, накопление, хранение, уточнение, использование, передача служебным контрагентам (курьерским службам, платёжным системам), блокирование, удаление и уничтожение.</p>
-      <h2>4. Срок действия согласия</h2>
-      <p>Согласие действует с момента оформления заказа и до момента его отзыва. Отозвать согласие можно, направив письменное обращение через Telegram <a href="https://t.me/fitera_rstv">@fitera_rstv</a>.</p>
-      <h2>5. Условия обработки</h2>
-      <p>Обработка осуществляется как с использованием средств автоматизации, так и без таковых, с соблюдением требований законодательства РФ.</p>
-    </LegalPage>
-  );
+  const data = Route.useLoaderData();
+  return <LegalPage title={data?.title ?? "Согласие на обработку персональных данных"} content={data?.content ?? ""} />;
 }
