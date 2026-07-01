@@ -36,6 +36,64 @@ export const Route = createFileRoute("/")({
     const ogImage = base + "/og-image.jpg";
     const locality = loaderData?.settings?.address || "Ростов-на-Дону";
     const email = loaderData?.settings?.email || "";
+
+    // JSON-LD @graph: Organization + FoodEstablishment (с меню) + FAQPage — всё из БД.
+    const s = loaderData?.settings;
+    const tgRaw = s?.telegram || "";
+    const tgUrl = tgRaw ? (tgRaw.startsWith("http") ? tgRaw : `https://t.me/${tgRaw.replace(/^@/, "")}`) : "";
+    const sameAs = [s?.instagram, s?.whatsapp, s?.maxUrl, tgUrl].filter(
+      (u): u is string => typeof u === "string" && /^https?:\/\//.test(u),
+    );
+    const rationRows = loaderData?.rations ?? [];
+    // Секции меню = рационы (название + описание + цена). Перечислять все 182 блюда
+    // как MenuItem намеренно НЕ стали — это раздувало HTML ради малого профита на лендинге.
+    const menuSections = rationRows.map((r) => ({
+      "@type": "MenuSection",
+      name: r.title,
+      ...(r.description ? { description: r.description } : {}),
+      offers: { "@type": "Offer", price: r.pricePerDay, priceCurrency: "RUB" },
+    }));
+    const graph: Record<string, unknown>[] = [
+      {
+        "@type": "Organization",
+        "@id": base + "/#org",
+        name: "FITERA",
+        url: base,
+        logo: base + "/uploads/fitera-logo.png",
+        ...(sameAs.length ? { sameAs } : {}),
+      },
+      {
+        "@type": ["FoodEstablishment", "LocalBusiness"],
+        "@id": base + "/#business",
+        name: "FITERA",
+        description: "Доставка готовых рационов с расчётом КБЖУ в Ростове-на-Дону.",
+        url: base,
+        image: ogImage,
+        parentOrganization: { "@id": base + "/#org" },
+        servesCuisine: "Здоровое питание",
+        priceRange: "₽₽",
+        telephone: s?.phone || "+7 (996) 610-00-06",
+        ...(email ? { email } : {}),
+        address: { "@type": "PostalAddress", addressLocality: locality, addressCountry: "RU" },
+        areaServed: locality,
+        ...(menuSections.length
+          ? { hasMenu: { "@type": "Menu", name: "Меню недели FITERA", hasMenuSection: menuSections } }
+          : {}),
+      },
+    ];
+    const faqRows = loaderData?.faq ?? [];
+    if (faqRows.length) {
+      graph.push({
+        "@type": "FAQPage",
+        "@id": base + "/#faq",
+        mainEntity: faqRows.map((f) => ({
+          "@type": "Question",
+          name: f.question,
+          acceptedAnswer: { "@type": "Answer", text: f.answer },
+        })),
+      });
+    }
+
     return {
     meta: [
       { title: "FITERA — Доставка готовых рационов КБЖУ в Ростове-на-Дону" },
@@ -58,29 +116,12 @@ export const Route = createFileRoute("/")({
     ],
     links: [
       { rel: "canonical", href: base + "/" },
-      { rel: "preload", as: "image", href: loaderData?.settings?.heroBgDesktop || HERO_BG_DESKTOP, fetchpriority: "high" } as unknown as { rel: string; href: string },
+      { rel: "preload", as: "image", href: loaderData?.settings?.heroBgDesktop || HERO_BG_DESKTOP, fetchPriority: "high" } as unknown as { rel: string; href: string },
     ],
     scripts: [
       {
         type: "application/ld+json",
-        children: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "Restaurant",
-          name: "FITERA",
-          description: "Доставка готовых рационов с расчётом КБЖУ в Ростове-на-Дону.",
-          url: base,
-          image: ogImage,
-          servesCuisine: "Healthy",
-          priceRange: "₽₽",
-          telephone: loaderData?.settings?.phone || "+7 (996) 610-00-06",
-          ...(email ? { email } : {}),
-          address: {
-            "@type": "PostalAddress",
-            addressLocality: locality,
-            addressCountry: "RU",
-          },
-          areaServed: locality,
-        }),
+        children: JSON.stringify({ "@context": "https://schema.org", "@graph": graph }),
       },
     ],
     };
@@ -467,7 +508,7 @@ function ScrollProgress() {
 
 /* ────────── Logo / Navbar ────────── */
 
-function Logo({ className = "" }: { className?: string }) {
+function Logo({ className = "", lazy = false }: { className?: string; lazy?: boolean }) {
   return (
     <a href="#top" aria-label="FITERA — Ешь для результата" className={`flex items-center select-none shrink-0 ${className}`}>
       <img
@@ -477,6 +518,7 @@ function Logo({ className = "" }: { className?: string }) {
         height={96}
         className="block w-auto h-[64px] md:h-[96px]"
         decoding="async"
+        loading={lazy ? "lazy" : "eager"}
       />
     </a>
   );
@@ -821,12 +863,9 @@ function SliderDishPhoto({ src, alt, line }: { src?: string; alt: string; line: 
       }
     };
 
+    // Ниже первого экрана: не форсим загрузку через new Image() — полагаемся на нативный
+    // loading="lazy" + onLoad/onError у <img>. rAF ловит уже закэшированные браузером фото.
     const frame = requestAnimationFrame(markLoadedIfReady);
-    void preloadDishPhoto(src).then((ok) => {
-      if (cancelled) return;
-      if (ok) setLoaded(true);
-      else setFailed(true);
-    });
 
     return () => {
       cancelled = true;
@@ -864,9 +903,8 @@ function SliderDishPhoto({ src, alt, line }: { src?: string; alt: string; line: 
         src={src}
         alt={alt}
         draggable={false}
-        loading="eager"
+        loading="lazy"
         decoding="async"
-        fetchPriority="high"
         width={800}
         height={800}
         onLoad={() => {
@@ -929,7 +967,14 @@ function MenuDishSlider({ dishes, line, day, onOpenDish }: { dishes: Dish[]; lin
     [dishes, line],
   );
 
+  // На первом рендере (меню ниже экрана) НЕ форсим загрузку — работает нативный lazy.
+  // Предзагружаем только при смене дня/рациона, когда пользователь уже внутри меню.
+  const preloadedRef = useRef(false);
   useEffect(() => {
+    if (!preloadedRef.current) {
+      preloadedRef.current = true;
+      return;
+    }
     preloadDishPhotos(dishes.map((d, i) => d.photo || getDishPhoto(line, i)));
   }, [day, line, photoSignature, dishes]);
 
@@ -2200,7 +2245,7 @@ function Footer() {
         <div className="grid gap-10" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
           {/* Left */}
           <div>
-            <Logo />
+            <Logo lazy />
             <p className="mt-3" style={{ fontFamily: "Inter", fontSize: 14, color: "#A0A89A", maxWidth: 280, lineHeight: 1.6 }}>
               Доставка здорового питания
             </p>

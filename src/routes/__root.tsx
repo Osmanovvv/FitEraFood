@@ -10,7 +10,10 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { SITE_URL } from "../lib/site";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+
+const OG_FALLBACK = SITE_URL + "/og-image.jpg";
 
 function NotFoundComponent() {
   return (
@@ -79,18 +82,29 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#0E0F0E" },
       { name: "format-detection", content: "telephone=no" },
+      // Глобальные fallback-и (страницы со своим head их переопределяют по имени/property).
+      { name: "robots", content: "index, follow" },
+      { name: "author", content: "FITERA" },
+      { name: "description", content: "FITERA — доставка готовых рационов с расчётом КБЖУ в Ростове-на-Дону. Меню на неделю, без готовки и подсчётов." },
       { property: "og:site_name", content: "FITERA" },
       { property: "og:type", content: "website" },
       { property: "og:locale", content: "ru_RU" },
+      { property: "og:title", content: "FITERA — Ешь для результата" },
+      { property: "og:description", content: "Готовые рационы FITERA с расчётом КБЖУ. Доставка по Ростову-на-Дону ежедневно." },
+      { property: "og:image", content: OG_FALLBACK },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "FITERA — Ешь для результата" },
+      { name: "twitter:description", content: "Готовые рационы с расчётом КБЖУ. Доставка по Ростову-на-Дону." },
+      { name: "twitter:image", content: OG_FALLBACK },
     ],
     links: [
-      { rel: "icon", type: "image/png", href: "/__l5e/assets-v1/f61cd9cf-4196-45a1-a23b-f7d014d2a46e/fitera-logo.png" },
-      { rel: "apple-touch-icon", href: "/__l5e/assets-v1/f61cd9cf-4196-45a1-a23b-f7d014d2a46e/fitera-logo.png" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "https://fonts.gstatic.com/s/unbounded/v12/Yq6F-LOTXCb04q32xlpat-6uR42XTqtG67H2447Ngc6L.woff2" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800;900&display=block" },
+      { rel: "icon", type: "image/png", href: "/uploads/fitera-logo.png" },
+      { rel: "apple-touch-icon", href: "/uploads/fitera-logo.png" },
+      // Self-hosted шрифты (см. styles.css) — предзагрузка критичных подмножеств.
+      { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "/fonts/inter-latin.woff2" },
+      { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "/fonts/inter-cyrillic.woff2" },
+      { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "/fonts/unbounded-latin.woff2" },
+      { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "/fonts/unbounded-cyrillic.woff2" },
       { rel: "stylesheet", href: appCss },
     ],
     scripts: [
@@ -105,7 +119,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="ru">
+    <html lang="ru" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
