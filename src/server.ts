@@ -40,6 +40,11 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      // Вебхук Telegram-бота — перехватываем ДО роутера приложения (публичный API-путь).
+      if (request.method === "POST" && new URL(request.url).pathname === "/api/tg-webhook") {
+        const { handleTelegramWebhook } = await import("./fn/tg-webhook");
+        return await handleTelegramWebhook(request);
+      }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);

@@ -4,6 +4,7 @@ import {
   pgEnum,
   serial,
   integer,
+  bigint,
   text,
   varchar,
   boolean,
@@ -117,7 +118,39 @@ export const settings = pgTable("settings", {
   heroBgMobile: text("hero_bg_mobile").notNull().default(""),
   botToken: text("bot_token").notNull().default(""),
   botChatId: text("bot_chat_id").notNull().default(""),
+  // Приветствие бота на /start (рассылка). Пусто — используется дефолт в вебхуке.
+  botWelcome: text("bot_welcome").notNull().default(""),
+  // Секрет вебхука Telegram (заголовок X-Telegram-Bot-Api-Secret-Token). В админке не показывается.
+  botWebhookSecret: text("bot_webhook_secret").notNull().default(""),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── Telegram: подписчики бота (нажали /start) ───────────────────────
+export const tgSubscribers = pgTable("tg_subscribers", {
+  chatId: bigint("chat_id", { mode: "number" }).primaryKey(),
+  firstName: text("first_name").notNull().default(""),
+  lastName: text("last_name").notNull().default(""),
+  username: varchar("username", { length: 64 }).notNull().default(""),
+  // isActive=false — пользователь заблокировал/удалил бота (403 или my_chat_member).
+  isActive: boolean("is_active").notNull().default(true),
+  // isBanned — ручная блокировка админом (не получает рассылки).
+  isBanned: boolean("is_banned").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ── Telegram: история рассылок ───────────────────────────────────────
+export const tgBroadcasts = pgTable("tg_broadcasts", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull().default(""),
+  message: text("message").notNull(),
+  recipients: varchar("recipients", { length: 16 }).notNull().default("all"), // all | selected
+  totalCount: integer("total_count").notNull().default(0),
+  sentCount: integer("sent_count").notNull().default(0),
+  failedCount: integer("failed_count").notNull().default(0),
+  status: varchar("status", { length: 16 }).notNull().default("sent"), // sending | sent
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
 });
 
 // ── Интервалы доставки ───────────────────────────────────────────────
@@ -159,3 +192,5 @@ export type DeliveryInterval = typeof deliveryIntervals.$inferSelect;
 export type FaqItem = typeof faq.$inferSelect;
 export type LegalPage = typeof legalPages.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;
+export type TgSubscriber = typeof tgSubscribers.$inferSelect;
+export type TgBroadcast = typeof tgBroadcasts.$inferSelect;

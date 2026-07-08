@@ -10,6 +10,8 @@ const SECTIONS: { title: string; desc: string; stage: string; to?: string }[] = 
   { title: "Блюда", desc: "Меню недели, КБЖУ, фото", stage: "Готово", to: "/admin/dishes" },
   { title: "Рационы", desc: "Линейки, цены, превью, hero-фон", stage: "Готово", to: "/admin/rations" },
   { title: "Заказы", desc: "Заявки, статусы, фильтры", stage: "Готово", to: "/admin/orders" },
+  { title: "Рассылка", desc: "Push-сообщения подписчикам бота", stage: "Готово", to: "/admin/broadcast" },
+  { title: "Подписчики", desc: "Кто подписан на бота, блокировка", stage: "Готово", to: "/admin/subscribers" },
   { title: "Настройки", desc: "Контакты, интервалы доставки, токен бота", stage: "Готово", to: "/admin/settings" },
   { title: "Юр-страницы", desc: "Политика, оферта, согласие, соглашение", stage: "Готово", to: "/admin/legal" },
   { title: "FAQ", desc: "Вопросы и ответы", stage: "Готово", to: "/admin/faq" },

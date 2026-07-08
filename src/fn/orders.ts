@@ -66,7 +66,9 @@ export const createOrder = createServerFn({ method: "POST" })
       })
       .returning({ id: orders.id });
 
-    // Telegram (best-effort)
+    // Telegram-уведомление менеджеру. Best-effort: заявка уже сохранена, сбой её не роняет.
+    // Раньше отправка была «тихой» (без таймаута/повтора/лога) → редкий сетевой блип
+    // терял уведомление незаметно. Теперь: таймаут (не виснет), до 2 попыток, лог итога.
     try {
       const [s] = await db
         .select({ botToken: settings.botToken, botChatId: settings.botChatId })
@@ -75,7 +77,9 @@ export const createOrder = createServerFn({ method: "POST" })
         .limit(1);
       const token = (s?.botToken || process.env.TELEGRAM_BOT_TOKEN || "").trim();
       const chatId = (s?.botChatId || process.env.TELEGRAM_ADMIN_CHAT || "").trim();
-      if (token && chatId) {
+      if (!token || !chatId) {
+        console.error(`[order-notify] пропущено: нет ${!token ? "токена" : "chat_id"} (заказ #${row.id})`);
+      } else {
         const text = [
           "🍽 Новый заказ FITERA",
           parsed.data.name ? `Имя: ${parsed.data.name}` : null,
@@ -88,14 +92,41 @@ export const createOrder = createServerFn({ method: "POST" })
         ]
           .filter(Boolean)
           .join("\n");
-        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId, text }),
-        });
+        const url = `https://api.telegram.org/bot${token}/sendMessage`;
+        const body = JSON.stringify({ chat_id: chatId, text });
+        let delivered = false;
+        for (let attempt = 1; attempt <= 3 && !delivered; attempt++) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 8000);
+          try {
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body,
+              signal: ctrl.signal,
+            });
+            const data = (await res.json().catch(() => null)) as { ok?: boolean; description?: string } | null;
+            if (data?.ok) {
+              delivered = true;
+              console.log(`[order-notify] отправлено (заказ #${row.id}, попытка ${attempt})`);
+            } else {
+              console.error(
+                `[order-notify] Telegram отклонил (заказ #${row.id}, попытка ${attempt}): ${res.status} ${data?.description ?? ""}`,
+              );
+            }
+          } catch (e) {
+            console.error(
+              `[order-notify] сбой отправки (заказ #${row.id}, попытка ${attempt}):`,
+              e instanceof Error ? e.message : e,
+            );
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!delivered && attempt < 3) await new Promise((r) => setTimeout(r, 500 * attempt));
+        }
       }
-    } catch {
-      // молча — заявка уже сохранена
+    } catch (e) {
+      console.error(`[order-notify] неожиданная ошибка (заказ #${row.id}):`, e);
     }
 
     return { ok: true as const, id: row.id };

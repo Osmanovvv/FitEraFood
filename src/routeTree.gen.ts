@@ -17,12 +17,14 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
 import { Route as AdminAuthedRouteImport } from './routes/admin/_authed'
 import { Route as AdminAuthedIndexRouteImport } from './routes/admin/_authed/index'
+import { Route as AdminAuthedSubscribersRouteImport } from './routes/admin/_authed/subscribers'
 import { Route as AdminAuthedSettingsRouteImport } from './routes/admin/_authed/settings'
 import { Route as AdminAuthedRationsRouteImport } from './routes/admin/_authed/rations'
 import { Route as AdminAuthedOrdersRouteImport } from './routes/admin/_authed/orders'
 import { Route as AdminAuthedLegalRouteImport } from './routes/admin/_authed/legal'
 import { Route as AdminAuthedFaqRouteImport } from './routes/admin/_authed/faq'
 import { Route as AdminAuthedDishesRouteImport } from './routes/admin/_authed/dishes'
+import { Route as AdminAuthedBroadcastRouteImport } from './routes/admin/_authed/broadcast'
 
 const TermsRoute = TermsRouteImport.update({
   id: '/terms',
@@ -64,6 +66,11 @@ const AdminAuthedIndexRoute = AdminAuthedIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminAuthedRoute,
 } as any)
+const AdminAuthedSubscribersRoute = AdminAuthedSubscribersRouteImport.update({
+  id: '/subscribers',
+  path: '/subscribers',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
 const AdminAuthedSettingsRoute = AdminAuthedSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -94,6 +101,11 @@ const AdminAuthedDishesRoute = AdminAuthedDishesRouteImport.update({
   path: '/dishes',
   getParentRoute: () => AdminAuthedRoute,
 } as any)
+const AdminAuthedBroadcastRoute = AdminAuthedBroadcastRouteImport.update({
+  id: '/broadcast',
+  path: '/broadcast',
+  getParentRoute: () => AdminAuthedRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,12 +115,14 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/admin': typeof AdminAuthedRouteWithChildren
   '/admin/login': typeof AdminLoginRoute
+  '/admin/broadcast': typeof AdminAuthedBroadcastRoute
   '/admin/dishes': typeof AdminAuthedDishesRoute
   '/admin/faq': typeof AdminAuthedFaqRoute
   '/admin/legal': typeof AdminAuthedLegalRoute
   '/admin/orders': typeof AdminAuthedOrdersRoute
   '/admin/rations': typeof AdminAuthedRationsRoute
   '/admin/settings': typeof AdminAuthedSettingsRoute
+  '/admin/subscribers': typeof AdminAuthedSubscribersRoute
   '/admin/': typeof AdminAuthedIndexRoute
 }
 export interface FileRoutesByTo {
@@ -118,12 +132,14 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/terms': typeof TermsRoute
   '/admin/login': typeof AdminLoginRoute
+  '/admin/broadcast': typeof AdminAuthedBroadcastRoute
   '/admin/dishes': typeof AdminAuthedDishesRoute
   '/admin/faq': typeof AdminAuthedFaqRoute
   '/admin/legal': typeof AdminAuthedLegalRoute
   '/admin/orders': typeof AdminAuthedOrdersRoute
   '/admin/rations': typeof AdminAuthedRationsRoute
   '/admin/settings': typeof AdminAuthedSettingsRoute
+  '/admin/subscribers': typeof AdminAuthedSubscribersRoute
   '/admin': typeof AdminAuthedIndexRoute
 }
 export interface FileRoutesById {
@@ -135,12 +151,14 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/admin/_authed': typeof AdminAuthedRouteWithChildren
   '/admin/login': typeof AdminLoginRoute
+  '/admin/_authed/broadcast': typeof AdminAuthedBroadcastRoute
   '/admin/_authed/dishes': typeof AdminAuthedDishesRoute
   '/admin/_authed/faq': typeof AdminAuthedFaqRoute
   '/admin/_authed/legal': typeof AdminAuthedLegalRoute
   '/admin/_authed/orders': typeof AdminAuthedOrdersRoute
   '/admin/_authed/rations': typeof AdminAuthedRationsRoute
   '/admin/_authed/settings': typeof AdminAuthedSettingsRoute
+  '/admin/_authed/subscribers': typeof AdminAuthedSubscribersRoute
   '/admin/_authed/': typeof AdminAuthedIndexRoute
 }
 export interface FileRouteTypes {
@@ -153,12 +171,14 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin'
     | '/admin/login'
+    | '/admin/broadcast'
     | '/admin/dishes'
     | '/admin/faq'
     | '/admin/legal'
     | '/admin/orders'
     | '/admin/rations'
     | '/admin/settings'
+    | '/admin/subscribers'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -168,12 +188,14 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/terms'
     | '/admin/login'
+    | '/admin/broadcast'
     | '/admin/dishes'
     | '/admin/faq'
     | '/admin/legal'
     | '/admin/orders'
     | '/admin/rations'
     | '/admin/settings'
+    | '/admin/subscribers'
     | '/admin'
   id:
     | '__root__'
@@ -184,12 +206,14 @@ export interface FileRouteTypes {
     | '/terms'
     | '/admin/_authed'
     | '/admin/login'
+    | '/admin/_authed/broadcast'
     | '/admin/_authed/dishes'
     | '/admin/_authed/faq'
     | '/admin/_authed/legal'
     | '/admin/_authed/orders'
     | '/admin/_authed/rations'
     | '/admin/_authed/settings'
+    | '/admin/_authed/subscribers'
     | '/admin/_authed/'
   fileRoutesById: FileRoutesById
 }
@@ -261,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAuthedIndexRouteImport
       parentRoute: typeof AdminAuthedRoute
     }
+    '/admin/_authed/subscribers': {
+      id: '/admin/_authed/subscribers'
+      path: '/subscribers'
+      fullPath: '/admin/subscribers'
+      preLoaderRoute: typeof AdminAuthedSubscribersRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
     '/admin/_authed/settings': {
       id: '/admin/_authed/settings'
       path: '/settings'
@@ -303,26 +334,37 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAuthedDishesRouteImport
       parentRoute: typeof AdminAuthedRoute
     }
+    '/admin/_authed/broadcast': {
+      id: '/admin/_authed/broadcast'
+      path: '/broadcast'
+      fullPath: '/admin/broadcast'
+      preLoaderRoute: typeof AdminAuthedBroadcastRouteImport
+      parentRoute: typeof AdminAuthedRoute
+    }
   }
 }
 
 interface AdminAuthedRouteChildren {
+  AdminAuthedBroadcastRoute: typeof AdminAuthedBroadcastRoute
   AdminAuthedDishesRoute: typeof AdminAuthedDishesRoute
   AdminAuthedFaqRoute: typeof AdminAuthedFaqRoute
   AdminAuthedLegalRoute: typeof AdminAuthedLegalRoute
   AdminAuthedOrdersRoute: typeof AdminAuthedOrdersRoute
   AdminAuthedRationsRoute: typeof AdminAuthedRationsRoute
   AdminAuthedSettingsRoute: typeof AdminAuthedSettingsRoute
+  AdminAuthedSubscribersRoute: typeof AdminAuthedSubscribersRoute
   AdminAuthedIndexRoute: typeof AdminAuthedIndexRoute
 }
 
 const AdminAuthedRouteChildren: AdminAuthedRouteChildren = {
+  AdminAuthedBroadcastRoute: AdminAuthedBroadcastRoute,
   AdminAuthedDishesRoute: AdminAuthedDishesRoute,
   AdminAuthedFaqRoute: AdminAuthedFaqRoute,
   AdminAuthedLegalRoute: AdminAuthedLegalRoute,
   AdminAuthedOrdersRoute: AdminAuthedOrdersRoute,
   AdminAuthedRationsRoute: AdminAuthedRationsRoute,
   AdminAuthedSettingsRoute: AdminAuthedSettingsRoute,
+  AdminAuthedSubscribersRoute: AdminAuthedSubscribersRoute,
   AdminAuthedIndexRoute: AdminAuthedIndexRoute,
 }
 

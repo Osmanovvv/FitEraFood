@@ -44,6 +44,7 @@ import {
   updateRation,
 } from "../../../fn/admin-rations";
 import { uploadImage } from "../../../fn/upload";
+import { compressImage } from "@/lib/image-compress";
 
 export const Route = createFileRoute("/admin/_authed/rations")({
   loader: async () => listRations(),
@@ -59,10 +60,12 @@ async function uploadTo(
   folder: string,
   file: File,
   upload: (opts: { data: FormData }) => Promise<{ ok: boolean; url?: string; error?: string }>,
+  maxDim = 1600,
 ) {
+  const prepared = await compressImage(file, maxDim);
   const fd = new FormData();
   fd.append("folder", folder);
-  fd.append("file", file);
+  fd.append("file", prepared);
   return await upload({ data: fd });
 }
 
@@ -163,20 +166,28 @@ function HeroCard({ hero, onSaved }: { hero: LoaderData["hero"]; onSaved: () => 
   const [desktop, setDesktop] = useState(hero.heroBgDesktop);
   const [mobile, setMobile] = useState(hero.heroBgMobile);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const dRef = useRef<HTMLInputElement>(null);
   const mRef = useRef<HTMLInputElement>(null);
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>, setUrl: (u: string) => void) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const res = await uploadTo("hero", file, upload);
-    if (res.ok && res.url) {
-      setUrl(res.url);
-      toast.success("Загружено");
-    } else {
-      toast.error(res.error ?? "Ошибка загрузки");
+    setUploading(true);
+    try {
+      const res = await uploadTo("hero", file, upload, 1920);
+      if (res.ok && res.url) {
+        setUrl(res.url);
+        toast.success("Загружено");
+      } else {
+        toast.error(res.error ?? "Ошибка загрузки");
+      }
+    } catch {
+      toast.error("Ошибка загрузки");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
     }
-    e.target.value = "";
   }
 
   async function persist() {
@@ -210,8 +221,8 @@ function HeroCard({ hero, onSaved }: { hero: LoaderData["hero"]; onSaved: () => 
       </div>
       <div className="flex gap-2 mt-2">
         <input ref={ref} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e, setUrl)} />
-        <Button type="button" variant="outline" size="sm" onClick={() => ref.current?.click()}>
-          Загрузить
+        <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => ref.current?.click()}>
+          {uploading ? "Загрузка…" : "Загрузить"}
         </Button>
         {url && (
           <Button type="button" variant="ghost" size="sm" onClick={() => setUrl("")}>
@@ -226,7 +237,7 @@ function HeroCard({ hero, onSaved }: { hero: LoaderData["hero"]; onSaved: () => 
     <div className="mt-5 rounded-xl border border-border p-4">
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-semibold">Фон зероблока (hero)</h2>
-        <Button onClick={persist} disabled={saving} size="sm">
+        <Button onClick={persist} disabled={saving || uploading} size="sm">
           {saving ? "Сохранение…" : "Сохранить фон"}
         </Button>
       </div>
@@ -294,6 +305,7 @@ function RationFormDialog({
         },
   );
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -304,12 +316,19 @@ function RationFormDialog({
   async function onPickPreview(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const res = await uploadTo("rations", file, upload);
-    if (res.ok && res.url) {
-      set("previewImage", res.url);
-      toast.success("Превью загружено");
-    } else toast.error(res.error ?? "Ошибка загрузки");
-    e.target.value = "";
+    setUploading(true);
+    try {
+      const res = await uploadTo("rations", file, upload);
+      if (res.ok && res.url) {
+        set("previewImage", res.url);
+        toast.success("Превью загружено");
+      } else toast.error(res.error ?? "Ошибка загрузки");
+    } catch {
+      toast.error("Ошибка загрузки");
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
   }
 
   async function submit() {
@@ -432,8 +451,8 @@ function RationFormDialog({
                 </div>
               )}
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickPreview} />
-              <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-                Загрузить превью
+              <Button type="button" variant="outline" disabled={uploading} onClick={() => fileRef.current?.click()}>
+                {uploading ? "Загрузка…" : "Загрузить превью"}
               </Button>
               {form.previewImage && (
                 <Button type="button" variant="ghost" onClick={() => set("previewImage", "")}>
@@ -459,8 +478,8 @@ function RationFormDialog({
           <Button variant="outline" onClick={onClose}>
             Отмена
           </Button>
-          <Button onClick={submit} disabled={saving}>
-            {saving ? "Сохранение…" : "Сохранить"}
+          <Button onClick={submit} disabled={saving || uploading}>
+            {saving ? "Сохранение…" : uploading ? "Загрузка фото…" : "Сохранить"}
           </Button>
         </DialogFooter>
       </DialogContent>

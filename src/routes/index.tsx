@@ -19,6 +19,7 @@ import heroDesktopAsset from "../assets/hero-desktop.png.asset.json";
 import heroMobileAsset from "../assets/hero-mobile.png.asset.json";
 import { getLandingData, type LandingData } from "../fn/landing";
 import { SITE_URL } from "../lib/site";
+import { initTelegramMode, telegramUserName, orderSource } from "../lib/telegram";
 import { createOrder } from "../fn/orders";
 
 const FITERA_LOGO = "/uploads/fitera-logo.png";
@@ -1378,7 +1379,8 @@ function OrderModal({
   const line = initialLine ? lines.find((l) => l.id === initialLine) ?? null : null;
 
   const [period, setPeriod] = useState<string>(initialPeriod ?? "1 неделя");
-  const [name, setName] = useState("");
+  // В миниаппе Телеграм знает имя пользователя — подставляем сразу (можно стереть/поменять).
+  const [name, setName] = useState(() => telegramUserName());
   const [phone, setPhone] = useState("+7 (");
   const [payment, setPayment] = useState<PaymentMethod>("Наличными");
   const [agree, setAgree] = useState(true);
@@ -1441,7 +1443,7 @@ function OrderModal({
           rationCode: line?.id ?? initialLine ?? "",
           period,
           payment,
-          source: "Сайт · заказ",
+          source: orderSource("заказ"),
         },
       });
       if (res.ok) setSent(true);
@@ -2095,7 +2097,7 @@ function CantDecideSection() {
     setSending(true);
     setError(null);
     try {
-      const res = await sendOrder({ data: { phone, source: "Сайт · подбор" } });
+      const res = await sendOrder({ data: { phone, source: orderSource("подбор") } });
       if (res.ok) setSent(true);
       else setError(res.error ?? "Не удалось отправить заявку");
     } catch {
@@ -2424,20 +2426,20 @@ function Landing() {
     }
   }, [model.lines, selectedLine]);
 
-  // Telegram Mini App viewport — try to expand & set theme
+  // Telegram Mini App: ready/expand/цвета + класс tg-mini-app (см. lib/telegram.ts).
+  // SDK может догрузиться позже нашего маунта (async script) — пробуем с ретраями.
   const tgInitRan = useRef(false);
   useEffect(() => {
     if (tgInitRan.current) return;
     tgInitRan.current = true;
-    const tg = (window as unknown as { Telegram?: { WebApp?: { ready?: () => void; expand?: () => void; setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void } } }).Telegram?.WebApp;
-    if (tg) {
-      try {
-        tg.ready?.();
-        tg.expand?.();
-        tg.setHeaderColor?.("#0E0F0E");
-        tg.setBackgroundColor?.("#0E0F0E");
-      } catch { /* noop */ }
-    }
+    if (initTelegramMode()) return;
+    // SDK telegram.org может грузиться медленно (мобильные сети/фильтрация) — ждём до ~12с.
+    let tries = 0;
+    const t = window.setInterval(() => {
+      tries += 1;
+      if (initTelegramMode() || tries >= 40) window.clearInterval(t);
+    }, 300);
+    return () => window.clearInterval(t);
   }, []);
 
   function scrollTo(id: string) {

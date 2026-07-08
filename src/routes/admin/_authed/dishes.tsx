@@ -43,6 +43,7 @@ import {
   updateDish,
 } from "../../../fn/admin-dishes";
 import { uploadImage } from "../../../fn/upload";
+import { compressImage } from "@/lib/image-compress";
 
 export const Route = createFileRoute("/admin/_authed/dishes")({
   loader: async () => listDishes(),
@@ -267,9 +268,10 @@ function DishFormDialog({
     if (!file) return;
     setUploading(true);
     try {
+      const prepared = await compressImage(file);
       const fd = new FormData();
       fd.append("folder", "dishes");
-      fd.append("file", file);
+      fd.append("file", prepared);
       const res = await upload({ data: fd });
       if (res.ok && res.url) {
         set("photo", res.url);
@@ -421,8 +423,8 @@ function DishFormDialog({
           <Button variant="outline" onClick={onClose}>
             Отмена
           </Button>
-          <Button onClick={submit} disabled={saving}>
-            {saving ? "Сохранение…" : "Сохранить"}
+          <Button onClick={submit} disabled={saving || uploading}>
+            {saving ? "Сохранение…" : uploading ? "Загрузка фото…" : "Сохранить"}
           </Button>
         </DialogFooter>
       </DialogContent>

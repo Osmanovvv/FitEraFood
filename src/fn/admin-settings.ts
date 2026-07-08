@@ -23,6 +23,9 @@ const settingsSchema = z.object({
   siteUrl: optUrl,
   botToken: z.string().max(200).default(""),
   botChatId: z.string().max(64).default(""),
+  // Приветствие бота на /start. optional: старый клиентский бандл, не знающий поля,
+  // не должен затирать его при сохранении настроек.
+  botWelcome: z.string().max(1000).optional(),
 });
 export type SettingsInput = z.input<typeof settingsSchema>;
 
@@ -50,10 +53,9 @@ export const updateSettings = createServerFn({ method: "POST" })
     const { eq } = await import("drizzle-orm");
     const { db } = await import("../db/client");
     const { settings } = await import("../db/schema");
-    await db
-      .update(settings)
-      .set({ ...parsed.data, updatedAt: new Date() })
-      .where(eq(settings.id, 1));
+    const patch = { ...parsed.data, updatedAt: new Date() };
+    if (patch.botWelcome === undefined) delete (patch as { botWelcome?: string }).botWelcome;
+    await db.update(settings).set(patch).where(eq(settings.id, 1));
     return { ok: true as const };
   });
 

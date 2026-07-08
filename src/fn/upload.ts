@@ -8,7 +8,7 @@ const EXT: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 15 * 1024 * 1024;
 const FOLDERS = new Set(["dishes", "rations", "hero"]);
 
 export const uploadImage = createServerFn({ method: "POST" })

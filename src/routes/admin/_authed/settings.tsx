@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 import {
   createInterval,
@@ -60,6 +61,7 @@ type FormState = {
   siteUrl: string;
   botToken: string;
   botChatId: string;
+  botWelcome: string;
 };
 
 function SettingsPage() {
@@ -79,6 +81,7 @@ function SettingsPage() {
     siteUrl: settings?.siteUrl ?? "",
     botToken: settings?.botToken ?? "",
     botChatId: settings?.botChatId ?? "",
+    botWelcome: settings?.botWelcome ?? "",
   });
   const [saving, setSaving] = useState(false);
 
@@ -144,6 +147,19 @@ function SettingsPage() {
             <Label>Chat ID</Label>
             <Input value={form.botChatId} onChange={(e) => set("botChatId", e.target.value)} placeholder="123456789" />
           </div>
+        </div>
+        <div className="grid gap-1.5 mt-3">
+          <Label>Приветствие бота (на «Start»)</Label>
+          <Textarea
+            value={form.botWelcome}
+            onChange={(e) => set("botWelcome", e.target.value)}
+            rows={3}
+            placeholder="Добро пожаловать в FITERA! Жмите «Меню и заказ» внизу…"
+            maxLength={1000}
+          />
+          <span className="text-xs text-muted-foreground">
+            Отправляется новому подписчику, когда он открывает бота. Пусто — используется стандартный текст.
+          </span>
         </div>
       </div>
 
