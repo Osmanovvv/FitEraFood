@@ -1,9 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+// Лимит 500: ссылки WhatsApp/MAX содержат заранее заполненный текст в URL-кодировке
+// и легко превышают 200 символов (боевая wa.me-ссылка — 244). Из-за старого
+// лимита 200 сохранение ВСЕХ настроек падало с ошибкой валидации.
 const optUrl = z
   .string()
-  .max(200)
+  .max(500, "Ссылка слишком длинная (максимум 500 символов)")
   .default("")
   .refine((v) => v === "" || /^https?:\/\/.+/.test(v), "Ссылка должна начинаться с http:// или https://");
 
@@ -21,6 +24,10 @@ const settingsSchema = z.object({
   companyName: z.string().max(200).default(""),
   address: z.string().max(300).default(""),
   siteUrl: optUrl,
+  // Скидки за период подписки, % (0–90). optional — старый клиентский бандл,
+  // не знающий полей, не должен их обнулять при сохранении настроек.
+  discountWeek: z.coerce.number().int().min(0, "Скидка не может быть меньше 0%").max(90, "Скидка не может быть больше 90%").optional(),
+  discountMonth: z.coerce.number().int().min(0, "Скидка не может быть меньше 0%").max(90, "Скидка не может быть больше 90%").optional(),
   botToken: z.string().max(200).default(""),
   botChatId: z.string().max(64).default(""),
   // Приветствие бота на /start. optional: старый клиентский бандл, не знающий поля,
@@ -55,6 +62,8 @@ export const updateSettings = createServerFn({ method: "POST" })
     const { settings } = await import("../db/schema");
     const patch = { ...parsed.data, updatedAt: new Date() };
     if (patch.botWelcome === undefined) delete (patch as { botWelcome?: string }).botWelcome;
+    if (patch.discountWeek === undefined) delete (patch as { discountWeek?: number }).discountWeek;
+    if (patch.discountMonth === undefined) delete (patch as { discountMonth?: number }).discountMonth;
     await db.update(settings).set(patch).where(eq(settings.id, 1));
     return { ok: true as const };
   });

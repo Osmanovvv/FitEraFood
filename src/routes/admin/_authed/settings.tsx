@@ -62,6 +62,8 @@ type FormState = {
   botToken: string;
   botChatId: string;
   botWelcome: string;
+  discountWeek: string;
+  discountMonth: string;
 };
 
 function SettingsPage() {
@@ -82,6 +84,8 @@ function SettingsPage() {
     botToken: settings?.botToken ?? "",
     botChatId: settings?.botChatId ?? "",
     botWelcome: settings?.botWelcome ?? "",
+    discountWeek: String(settings?.discountWeek ?? 12),
+    discountMonth: String(settings?.discountMonth ?? 20),
   });
   const [saving, setSaving] = useState(false);
 
@@ -92,7 +96,15 @@ function SettingsPage() {
   async function persist() {
     setSaving(true);
     try {
-      const res = await save({ data: form });
+      // Проценты нормализуем на клиенте (пустое поле → 0, вне диапазона → к границе),
+      // чтобы в БД не улетал мусор. Сервер валидирует это повторно.
+      const pct = (v: string) => {
+        const n = Math.round(Number(v));
+        return Number.isFinite(n) ? Math.min(90, Math.max(0, n)) : 0;
+      };
+      const res = await save({
+        data: { ...form, discountWeek: pct(form.discountWeek), discountMonth: pct(form.discountMonth) },
+      });
       if (res.ok) {
         toast.success("Настройки сохранены");
         router.invalidate();
@@ -127,6 +139,12 @@ function SettingsPage() {
           ))}
         </div>
       </div>
+
+      <DiscountCard
+        week={form.discountWeek}
+        month={form.discountMonth}
+        onChange={(key, v) => set(key, v)}
+      />
 
       <div className="mt-5 rounded-xl border border-border p-4">
         <h2 className="font-semibold mb-1">Telegram-бот (уведомления о заказах)</h2>
@@ -172,6 +190,74 @@ function SettingsPage() {
           {intervals.length === 0 && <div className="text-sm text-muted-foreground">Интервалов пока нет</div>}
         </div>
         <AddInterval onAdded={() => router.invalidate()} />
+      </div>
+    </div>
+  );
+}
+
+// Скидки за длинный период. Цена за день берётся из раздела «Рационы»,
+// здесь задаётся только процент скидки — итог считается автоматически.
+function DiscountCard({
+  week,
+  month,
+  onChange,
+}: {
+  week: string;
+  month: string;
+  onChange: (key: "discountWeek" | "discountMonth", value: string) => void;
+}) {
+  const clamp = (v: string) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(90, Math.max(0, n)) : 0;
+  };
+  const wPct = clamp(week);
+  const mPct = clamp(month);
+  // Наглядный пример на круглой цене — как считает сайт (округление до 10 ₽).
+  const example = (day: number, mult: number, pct: number) =>
+    Math.round((day * mult * (1 - pct / 100)) / 10) * 10;
+  const rub = (n: number) => n.toLocaleString("ru-RU") + " ₽";
+
+  return (
+    <div className="mt-5 rounded-xl border border-border p-4">
+      <h2 className="font-semibold mb-1">Скидки за период подписки</h2>
+      <p className="text-xs text-muted-foreground mb-4">
+        Цена за день задаётся в «Рационах». Здесь — насколько дешевле выходит неделя и месяц.
+        0 % — скидки нет (старая цена и бейдж «HOT!» на сайте не показываются).
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid gap-1.5">
+          <Label>Скидка за неделю (7 дней), %</Label>
+          <Input
+            type="number"
+            min={0}
+            max={90}
+            value={week}
+            onChange={(e) => onChange("discountWeek", e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>Скидка за месяц (30 дней), %</Label>
+          <Input
+            type="number"
+            min={0}
+            max={90}
+            value={month}
+            onChange={(e) => onChange("discountMonth", e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="mt-3 rounded-lg border border-border bg-secondary/40 p-3 text-sm">
+        <div className="text-xs text-muted-foreground mb-1.5">
+          Пример при цене 1 000 ₽ в день:
+        </div>
+        <div className="tabular">
+          Неделя: <b>{rub(example(1000, 7, wPct))}</b>{" "}
+          <span className="text-muted-foreground">вместо {rub(7000)} (−{wPct}%)</span>
+        </div>
+        <div className="tabular mt-1">
+          Месяц: <b>{rub(example(1000, 30, mPct))}</b>{" "}
+          <span className="text-muted-foreground">вместо {rub(30000)} (−{mPct}%)</span>
+        </div>
       </div>
     </div>
   );

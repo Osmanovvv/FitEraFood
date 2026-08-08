@@ -52,6 +52,8 @@ export type LandingData = {
     siteUrl: string;
     heroBgDesktop: string;
     heroBgMobile: string;
+    discountWeek: number;
+    discountMonth: number;
   } | null;
 };
 
@@ -121,6 +123,8 @@ export const getLandingData = createServerFn({ method: "GET" }).handler(
           siteUrl: settings.siteUrl,
           heroBgDesktop: settings.heroBgDesktop,
           heroBgMobile: settings.heroBgMobile,
+          discountWeek: settings.discountWeek,
+          discountMonth: settings.discountMonth,
         })
         .from(settings)
         .limit(1),

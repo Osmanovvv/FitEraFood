@@ -263,7 +263,17 @@ type LandingModel = {
   heroBgMobile: string;
   contacts: Contacts;
   delivery: string;
+  /** Скидки за период подписки, доли единицы (0.12 = 12%). Задаются в админке. */
+  discountWeek: number;
+  discountMonth: number;
 };
+
+/** % из админки → доля единицы. Защита от мусора в БД: только 0…90%. */
+function toDiscountRate(percent: number | undefined | null, fallback: number): number {
+  const n = Number(percent);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(90, Math.max(0, Math.round(n))) / 100;
+}
 
 function buildLandingModel(data: LandingData): LandingModel {
   const lines: Line[] = data.rations.map((r) => ({
@@ -341,6 +351,8 @@ function buildLandingModel(data: LandingData): LandingModel {
     heroBgMobile: data.settings?.heroBgMobile ?? "",
     contacts,
     delivery,
+    discountWeek: toDiscountRate(s?.discountWeek, 0.12),
+    discountMonth: toDiscountRate(s?.discountMonth, 0.2),
   };
 }
 
@@ -1848,13 +1860,15 @@ function Subscription({
 }) {
   const [period, setPeriod] = useState<"1 день" | "1 неделя" | "1 месяц">("1 день");
 
-  const periods: { id: "1 день" | "1 неделя" | "1 месяц"; label: string; suffix: string; mult: number; discount: number; hot?: boolean }[] = [
-    { id: "1 день",   label: "1 день", suffix: "× 1 день",  mult: 1,  discount: 0    },
-    { id: "1 неделя", label: "Неделя", suffix: "× 7 дней",  mult: 7,  discount: 0.12, hot: true },
-    { id: "1 месяц",  label: "Месяц",  suffix: "× 30 дней", mult: 30, discount: 0.20, hot: true },
-  ];
+  const { lines, lineDayPrice, contacts, delivery, discountWeek, discountMonth } = useLandingModel();
 
-  const { lines, lineDayPrice, contacts, delivery } = useLandingModel();
+  // Скидки за неделю/месяц задаёт админ (Настройки → Скидки за период).
+  // Бейдж «HOT!» показываем только когда скидка реально есть.
+  const periods: { id: "1 день" | "1 неделя" | "1 месяц"; label: string; suffix: string; mult: number; discount: number; hot?: boolean }[] = [
+    { id: "1 день",   label: "1 день", suffix: "× 1 день",  mult: 1,  discount: 0 },
+    { id: "1 неделя", label: "Неделя", suffix: "× 7 дней",  mult: 7,  discount: discountWeek,  hot: discountWeek > 0 },
+    { id: "1 месяц",  label: "Месяц",  suffix: "× 30 дней", mult: 30, discount: discountMonth, hot: discountMonth > 0 },
+  ];
   const line = lines.find((l) => l.id === selectedLine) ?? lines[0];
   const cur = periods.find((p) => p.id === period)!;
   const dayPrice = lineDayPrice[selectedLine] ?? 0;

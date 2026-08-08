@@ -116,6 +116,11 @@ export const settings = pgTable("settings", {
   siteUrl: text("site_url").notNull().default(""),
   heroBgDesktop: text("hero_bg_desktop").notNull().default(""),
   heroBgMobile: text("hero_bg_mobile").notNull().default(""),
+  // Скидки за длинный период подписки, % (0–90). Раньше были зашиты в коде —
+  // теперь редактируются в админке. Дефолты = прежним значениям из кода,
+  // чтобы включение фичи ничего не меняло на сайте до правки админом.
+  discountWeek: integer("discount_week").notNull().default(12),
+  discountMonth: integer("discount_month").notNull().default(20),
   botToken: text("bot_token").notNull().default(""),
   botChatId: text("bot_chat_id").notNull().default(""),
   // Приветствие бота на /start (рассылка). Пусто — используется дефолт в вебхуке.
