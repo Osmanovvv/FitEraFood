@@ -37,6 +37,8 @@ import {
 
 import {
   MEALS,
+  copyDishToRations,
+  copyRationMenu,
   createDish,
   deleteDish,
   listDishes,
@@ -86,6 +88,8 @@ function DishesPage() {
   const [fMeal, setFMeal] = useState<string>("all");
   const [editing, setEditing] = useState<DishRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<DishRow | null>(null);
+  const [duplicating, setDuplicating] = useState<DishRow | null>(null);
+  const [copyMenu, setCopyMenu] = useState(false);
 
   const filtered = dishes.filter(
     (d) =>
@@ -106,7 +110,12 @@ function DishesPage() {
             Всего {dishes.length}, показано {filtered.length}
           </p>
         </div>
-        <Button onClick={() => setEditing("new")}>+ Добавить блюдо</Button>
+        <div className="flex gap-2 flex-wrap">
+          <Button variant="outline" onClick={() => setCopyMenu(true)}>
+            Скопировать меню
+          </Button>
+          <Button onClick={() => setEditing("new")}>+ Добавить блюдо</Button>
+        </div>
       </div>
 
       <div className="mt-5 flex flex-wrap gap-3">
@@ -182,6 +191,9 @@ function DishesPage() {
                     <Button variant="outline" size="sm" onClick={() => setEditing(d)}>
                       Изм.
                     </Button>
+                    <Button variant="outline" size="sm" title="Скопировать в другие рационы" onClick={() => setDuplicating(d)}>
+                      Дубл.
+                    </Button>
                     <Button variant="outline" size="sm" onClick={() => setDeleting(d)}>
                       Удал.
                     </Button>
@@ -215,7 +227,196 @@ function DishesPage() {
           }}
         />
       )}
+
+      {duplicating && (
+        <DuplicateDialog
+          dish={duplicating}
+          rations={rations}
+          onClose={() => setDuplicating(null)}
+          onDone={() => {
+            setDuplicating(null);
+            router.invalidate();
+          }}
+        />
+      )}
+
+      {copyMenu && (
+        <CopyMenuDialog
+          rations={rations}
+          onClose={() => setCopyMenu(false)}
+          onDone={() => {
+            setCopyMenu(false);
+            router.invalidate();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+// Копирование одного блюда в другие рационы (только добавление копий).
+function DuplicateDialog({
+  dish,
+  rations,
+  onClose,
+  onDone,
+}: {
+  dish: DishRow;
+  rations: RationOpt[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const copy = useServerFn(copyDishToRations);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
+
+  const others = rations.filter((r) => r.id !== dish.rationId);
+
+  function toggle(id: number) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  }
+
+  async function submit() {
+    if (!picked.size) return toast.error("Отметьте рационы");
+    setBusy(true);
+    try {
+      const res = await copy({ data: { id: dish.id, rationIds: [...picked] } });
+      if (res.ok) {
+        toast.success(
+          `Скопировано в ${res.created} рацион(ов)` + (res.skipped ? `, пропущено ${res.skipped} (уже есть)` : ""),
+        );
+        onDone();
+      } else toast.error(res.error ?? "Не удалось скопировать");
+    } catch {
+      toast.error("Ошибка сети");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Скопировать блюдо в другие рационы</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3 py-2">
+          <div className="text-sm">
+            <b>{dish.name}</b>
+            <div className="text-muted-foreground text-xs mt-0.5">
+              {dish.meal} · {DAYS[dish.dayOfWeek] ?? dish.dayOfWeek} · сейчас в {dish.rationCode}
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <Label>В какие рационы добавить</Label>
+            {others.map((r) => (
+              <label key={r.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                <input type="checkbox" checked={picked.has(r.id)} onChange={() => toggle(r.id)} />
+                {r.code} · {r.title}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Создаются независимые копии — потом можно менять вес и КБЖУ в каждом рационе отдельно.
+            Если такое блюдо там уже есть (то же название, день и приём) — оно будет пропущено.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Отмена
+          </Button>
+          <Button onClick={submit} disabled={busy || !picked.size}>
+            {busy ? "Копирование…" : "Скопировать"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Копирование ВСЕГО меню одного рациона в другой (только добавление).
+function CopyMenuDialog({
+  rations,
+  onClose,
+  onDone,
+}: {
+  rations: RationOpt[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const copy = useServerFn(copyRationMenu);
+  const [from, setFrom] = useState<number>(rations[0]?.id ?? 0);
+  const [to, setTo] = useState<number>(rations[1]?.id ?? 0);
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    if (!from || !to) return toast.error("Выберите рационы");
+    if (from === to) return toast.error("Рационы должны быть разными");
+    setBusy(true);
+    try {
+      const res = await copy({ data: { fromRationId: from, toRationId: to } });
+      if (res.ok) {
+        toast.success(
+          `Добавлено блюд: ${res.created}` + (res.skipped ? `, пропущено ${res.skipped} (уже были)` : ""),
+        );
+        onDone();
+      } else toast.error(res.error ?? "Не удалось скопировать");
+    } catch {
+      toast.error("Ошибка сети");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Скопировать меню целиком</DialogTitle>
+        </DialogHeader>
+        <div className="grid gap-3 py-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid gap-2">
+              <Label>Из рациона</Label>
+              <select className={selectClass} value={from} onChange={(e) => setFrom(Number(e.target.value))}>
+                {rations.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.code} · {r.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid gap-2">
+              <Label>В рацион</Label>
+              <select className={selectClass} value={to} onChange={(e) => setTo(Number(e.target.value))}>
+                {rations.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.code} · {r.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Блюда исходного рациона добавятся копиями за все дни недели. Ничего не удаляется:
+            то, что уже есть в целевом рационе, остаётся на месте, а повторы пропускаются.
+            После копирования порции и КБЖУ можно поправить под рацион.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>
+            Отмена
+          </Button>
+          <Button onClick={submit} disabled={busy || from === to}>
+            {busy ? "Копирование…" : "Скопировать"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -256,6 +457,10 @@ function DishFormDialog({
   );
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // Рационы, в которые кладём НОВОЕ блюдо (по умолчанию — первый/текущий).
+  const [multiRations, setMultiRations] = useState<Set<number>>(
+    () => new Set(dish ? [dish.rationId] : rations[0] ? [rations[0].id] : []),
+  );
 
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -292,15 +497,30 @@ function DishFormDialog({
       toast.error("Укажите название");
       return;
     }
-    if (!form.rationId) {
+    if (dish && !form.rationId) {
       toast.error("Выберите рацион");
+      return;
+    }
+    if (!dish && multiRations.size === 0) {
+      toast.error("Отметьте хотя бы один рацион");
       return;
     }
     setSaving(true);
     try {
-      const res = dish ? await update({ data: { ...form, id: dish.id } }) : await create({ data: form });
+      const rationIds = [...multiRations];
+      const res = dish
+        ? await update({ data: { ...form, id: dish.id } })
+        : await create({ data: { ...form, rationId: rationIds[0], rationIds } });
       if (res.ok) {
-        toast.success(dish ? "Блюдо обновлено" : "Блюдо добавлено");
+        // createDish возвращает created (сколько копий создано), updateDish — нет.
+        const created = (res as { created?: number }).created ?? 1;
+        toast.success(
+          dish
+            ? "Блюдо обновлено"
+            : created > 1
+              ? `Блюдо добавлено в ${created} рациона(ов)`
+              : "Блюдо добавлено",
+        );
         onSaved();
       } else {
         toast.error(res.error ?? "Ошибка сохранения");
@@ -325,17 +545,49 @@ function DishFormDialog({
             <Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Например, Овсянка с ягодами" />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Создание: можно отметить несколько рационов — блюдо ляжет копией в каждый.
+              Редактирование: обычный выбор одного рациона (перенос блюда). */}
+          {!dish && (
             <div className="grid gap-2">
-              <Label>Рацион</Label>
-              <select className={selectClass} value={form.rationId} onChange={(e) => set("rationId", Number(e.target.value))}>
+              <Label>В какие рационы добавить</Label>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 rounded-lg border border-border bg-secondary/40 p-3">
                 {rations.map((r) => (
-                  <option key={r.id} value={r.id}>
+                  <label key={r.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={multiRations.has(r.id)}
+                      onChange={() =>
+                        setMultiRations((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(r.id)) next.delete(r.id);
+                          else next.add(r.id);
+                          return next;
+                        })
+                      }
+                    />
                     {r.code}
-                  </option>
+                  </label>
                 ))}
-              </select>
+              </div>
+              <span className="text-xs text-muted-foreground">
+                Отмечено: {multiRations.size}. Блюдо создастся копией в каждом — потом можно поправить вес и КБЖУ отдельно по рационам.
+              </span>
             </div>
+          )}
+
+          <div className={dish ? "grid grid-cols-1 sm:grid-cols-3 gap-3" : "grid grid-cols-1 sm:grid-cols-2 gap-3"}>
+            {dish && (
+              <div className="grid gap-2">
+                <Label>Рацион</Label>
+                <select className={selectClass} value={form.rationId} onChange={(e) => set("rationId", Number(e.target.value))}>
+                  {rations.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid gap-2">
               <Label>Приём пищи</Label>
               <select className={selectClass} value={form.meal} onChange={(e) => set("meal", e.target.value as typeof form.meal)}>

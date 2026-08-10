@@ -24,6 +24,14 @@ const dishSchema = z.object({
 
 export type DishInput = z.input<typeof dishSchema>;
 
+// При создании можно сразу положить блюдо в несколько рационов — создаются
+// независимые КОПИИ (в разных рационах у одного блюда могут отличаться вес,
+// приём пищи и КБЖУ, поэтому общая запись на все рационы не подходит).
+const createDishSchema = dishSchema.extend({
+  rationIds: z.array(z.coerce.number().int().positive()).max(50).optional(),
+});
+export type CreateDishInput = z.input<typeof createDishSchema>;
+
 export const listDishes = createServerFn({ method: "GET" }).handler(async () => {
   const { requireAdmin } = await import("./session-guard");
   await requireAdmin();
@@ -64,29 +72,180 @@ export const listDishes = createServerFn({ method: "GET" }).handler(async () => 
 });
 
 export const createDish = createServerFn({ method: "POST" })
-  .inputValidator((data: DishInput) => data)
+  .inputValidator((data: CreateDishInput) => data)
   .handler(async ({ data }) => {
     const { requireAdmin } = await import("./session-guard");
     await requireAdmin();
-    const parsed = dishSchema.safeParse(data);
+    const parsed = createDishSchema.safeParse(data);
     if (!parsed.success) {
       return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Проверьте поля формы" };
     }
     const { and, eq, sql } = await import("drizzle-orm");
     const { db } = await import("../db/client");
     const { dishes } = await import("../db/schema");
+
+    const { rationIds, ...dish } = parsed.data;
+    // Целевые рационы: явный список (галочки в форме) либо один из поля «Рацион».
+    const targets = [...new Set(rationIds?.length ? rationIds : [dish.rationId])];
+
     try {
+      let created = 0;
+      let firstId: number | undefined;
+      for (const rationId of targets) {
+        const [{ next }] = await db
+          .select({ next: sql<number>`coalesce(max(${dishes.sortOrder}), -1) + 1` })
+          .from(dishes)
+          .where(and(eq(dishes.rationId, rationId), eq(dishes.dayOfWeek, dish.dayOfWeek)));
+        const [row] = await db
+          .insert(dishes)
+          .values({ ...dish, rationId, sortOrder: next })
+          .returning({ id: dishes.id });
+        firstId ??= row.id;
+        created += 1;
+      }
+      return { ok: true as const, id: firstId, created };
+    } catch {
+      return { ok: false as const, error: "Не удалось создать блюдо (проверьте рацион)" };
+    }
+  });
+
+// Копирование существующего блюда в другие рационы. Только ДОБАВЛЯЕТ копии,
+// ничего не удаляет. Дубли (то же название+день+приём) пропускаются, поэтому
+// повторный клик безопасен и не плодит мусор.
+export const copyDishToRations = createServerFn({ method: "POST" })
+  .inputValidator((data: { id: number; rationIds: number[] }) => data)
+  .handler(async ({ data }) => {
+    const { requireAdmin } = await import("./session-guard");
+    await requireAdmin();
+    const id = Number(data?.id);
+    const rationIds = [...new Set((data?.rationIds ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!Number.isInteger(id) || id <= 0) return { ok: false as const, error: "Некорректный id блюда" };
+    if (!rationIds.length) return { ok: false as const, error: "Выберите хотя бы один рацион" };
+
+    const { and, eq, sql } = await import("drizzle-orm");
+    const { db } = await import("../db/client");
+    const { dishes } = await import("../db/schema");
+
+    const [src] = await db.select().from(dishes).where(eq(dishes.id, id)).limit(1);
+    if (!src) return { ok: false as const, error: "Блюдо не найдено" };
+
+    let created = 0;
+    let skipped = 0;
+    try {
+      for (const rationId of rationIds) {
+        if (rationId === src.rationId) { skipped += 1; continue; }
+        const [dup] = await db
+          .select({ id: dishes.id })
+          .from(dishes)
+          .where(
+            and(
+              eq(dishes.rationId, rationId),
+              eq(dishes.name, src.name),
+              eq(dishes.dayOfWeek, src.dayOfWeek),
+              eq(dishes.meal, src.meal),
+            ),
+          )
+          .limit(1);
+        if (dup) { skipped += 1; continue; }
+        const [{ next }] = await db
+          .select({ next: sql<number>`coalesce(max(${dishes.sortOrder}), -1) + 1` })
+          .from(dishes)
+          .where(and(eq(dishes.rationId, rationId), eq(dishes.dayOfWeek, src.dayOfWeek)));
+        await db.insert(dishes).values({
+          rationId,
+          name: src.name,
+          description: src.description,
+          photo: src.photo,
+          meal: src.meal,
+          dayOfWeek: src.dayOfWeek,
+          protein: src.protein,
+          fat: src.fat,
+          carbs: src.carbs,
+          kcal: src.kcal,
+          weight: src.weight,
+          ingredients: src.ingredients,
+          isActive: src.isActive,
+          sortOrder: next,
+        });
+        created += 1;
+      }
+      return { ok: true as const, created, skipped };
+    } catch {
+      return { ok: false as const, error: "Не удалось скопировать блюдо" };
+    }
+  });
+
+// Копирование ВСЕГО меню одного рациона в другой. Только добавление;
+// существующие блюда целевого рациона не трогаются, дубли пропускаются.
+export const copyRationMenu = createServerFn({ method: "POST" })
+  .inputValidator((data: { fromRationId: number; toRationId: number }) => data)
+  .handler(async ({ data }) => {
+    const { requireAdmin } = await import("./session-guard");
+    await requireAdmin();
+    const from = Number(data?.fromRationId);
+    const to = Number(data?.toRationId);
+    if (!Number.isInteger(from) || from <= 0 || !Number.isInteger(to) || to <= 0) {
+      return { ok: false as const, error: "Выберите рационы" };
+    }
+    if (from === to) return { ok: false as const, error: "Рационы должны быть разными" };
+
+    const { and, eq, sql } = await import("drizzle-orm");
+    const { db } = await import("../db/client");
+    const { dishes } = await import("../db/schema");
+
+    const source = await db
+      .select()
+      .from(dishes)
+      .where(eq(dishes.rationId, from))
+      .orderBy(dishes.dayOfWeek, dishes.sortOrder);
+    if (!source.length) return { ok: false as const, error: "В исходном рационе нет блюд" };
+
+    const existing = await db
+      .select({ name: dishes.name, dayOfWeek: dishes.dayOfWeek, meal: dishes.meal })
+      .from(dishes)
+      .where(eq(dishes.rationId, to));
+    const key = (n: string, d: number, m: string) => `${n}|${d}|${m}`;
+    const have = new Set(existing.map((e) => key(e.name, e.dayOfWeek, e.meal)));
+
+    // Следующий sortOrder для каждого дня целевого рациона — считаем один раз.
+    const nextByDay = new Map<number, number>();
+    for (const day of new Set(source.map((s) => s.dayOfWeek))) {
       const [{ next }] = await db
         .select({ next: sql<number>`coalesce(max(${dishes.sortOrder}), -1) + 1` })
         .from(dishes)
-        .where(and(eq(dishes.rationId, parsed.data.rationId), eq(dishes.dayOfWeek, parsed.data.dayOfWeek)));
-      const [row] = await db
-        .insert(dishes)
-        .values({ ...parsed.data, sortOrder: next })
-        .returning({ id: dishes.id });
-      return { ok: true as const, id: row.id };
+        .where(and(eq(dishes.rationId, to), eq(dishes.dayOfWeek, day)));
+      nextByDay.set(day, Number(next) || 0);
+    }
+
+    let created = 0;
+    let skipped = 0;
+    try {
+      for (const s of source) {
+        if (have.has(key(s.name, s.dayOfWeek, s.meal))) { skipped += 1; continue; }
+        const order = nextByDay.get(s.dayOfWeek) ?? 0;
+        await db.insert(dishes).values({
+          rationId: to,
+          name: s.name,
+          description: s.description,
+          photo: s.photo,
+          meal: s.meal,
+          dayOfWeek: s.dayOfWeek,
+          protein: s.protein,
+          fat: s.fat,
+          carbs: s.carbs,
+          kcal: s.kcal,
+          weight: s.weight,
+          ingredients: s.ingredients,
+          isActive: s.isActive,
+          sortOrder: order,
+        });
+        nextByDay.set(s.dayOfWeek, order + 1);
+        have.add(key(s.name, s.dayOfWeek, s.meal));
+        created += 1;
+      }
+      return { ok: true as const, created, skipped };
     } catch {
-      return { ok: false as const, error: "Не удалось создать блюдо (проверьте рацион)" };
+      return { ok: false as const, error: "Не удалось скопировать меню" };
     }
   });
 
