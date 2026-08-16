@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AdminBack } from "@/components/AdminBack";
 import { AdminImagePreview } from "@/components/AdminImagePreview";
+import { NumberInput } from "@/components/NumberInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -465,8 +466,9 @@ function DishFormDialog({
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
-  const num = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    set(key, (Number(e.target.value) || 0) as never);
+  // Числовые поля — через NumberInput (см. components/NumberInput.tsx):
+  // прежний `Number(value) || 0` не давал стереть ноль из поля.
+  const num = (key: keyof typeof form) => (v: number) => set(key, v as never);
 
   async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -613,23 +615,23 @@ function DishFormDialog({
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             <div className="grid gap-2">
               <Label>Ккал</Label>
-              <Input type="number" value={form.kcal} onChange={num("kcal")} />
+              <NumberInput value={form.kcal} onChange={num("kcal")} />
             </div>
             <div className="grid gap-2">
               <Label>Белки</Label>
-              <Input type="number" value={form.protein} onChange={num("protein")} />
+              <NumberInput value={form.protein} onChange={num("protein")} />
             </div>
             <div className="grid gap-2">
               <Label>Жиры</Label>
-              <Input type="number" value={form.fat} onChange={num("fat")} />
+              <NumberInput value={form.fat} onChange={num("fat")} />
             </div>
             <div className="grid gap-2">
               <Label>Углеводы</Label>
-              <Input type="number" value={form.carbs} onChange={num("carbs")} />
+              <NumberInput value={form.carbs} onChange={num("carbs")} />
             </div>
             <div className="grid gap-2">
               <Label>Вес, г</Label>
-              <Input type="number" value={form.weight} onChange={num("weight")} />
+              <NumberInput value={form.weight} onChange={num("weight")} />
             </div>
           </div>
 

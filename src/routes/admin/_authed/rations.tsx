@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { AdminBack } from "@/components/AdminBack";
 import { AdminImagePreview } from "@/components/AdminImagePreview";
+import { NumberInput } from "@/components/NumberInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -310,8 +311,9 @@ function RationFormDialog({
   function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
-  const num = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    set(key, (Number(e.target.value) || 0) as never);
+  // Числовые поля — через NumberInput (см. components/NumberInput.tsx):
+  // прежний `Number(value) || 0` не давал стереть ноль из поля.
+  const num = (key: keyof typeof form) => (v: number) => set(key, v as never);
 
   async function onPickPreview(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -382,19 +384,19 @@ function RationFormDialog({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="grid gap-2">
               <Label>Ккал от</Label>
-              <Input type="number" value={form.kcalMin} onChange={num("kcalMin")} />
+              <NumberInput value={form.kcalMin} onChange={num("kcalMin")} />
             </div>
             <div className="grid gap-2">
               <Label>Ккал до</Label>
-              <Input type="number" value={form.kcalMax} onChange={num("kcalMax")} />
+              <NumberInput value={form.kcalMax} onChange={num("kcalMax")} />
             </div>
             <div className="grid gap-2">
               <Label>Цена/день, ₽</Label>
-              <Input type="number" value={form.pricePerDay} onChange={num("pricePerDay")} />
+              <NumberInput value={form.pricePerDay} onChange={num("pricePerDay")} />
             </div>
             <div className="grid gap-2">
               <Label>Блюд в день</Label>
-              <Input type="number" value={form.dishesPerDay} onChange={num("dishesPerDay")} />
+              <NumberInput value={form.dishesPerDay} onChange={num("dishesPerDay")} />
             </div>
           </div>
 
