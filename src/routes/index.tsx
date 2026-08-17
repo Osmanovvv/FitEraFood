@@ -1388,7 +1388,11 @@ function OrderModal({
   const modalRef = useFocusTrap<HTMLDivElement>(true);
   const mouseDownOnBackdropRef = useRef(false);
   const { lines } = useLandingModel();
-  const line = initialLine ? lines.find((l) => l.id === initialLine) ?? null : null;
+  // Рацион выбирается прямо в форме, если пришли из общей кнопки «Заказать»
+  // (в шапке / нижней панели / доставке). Раньше в этом случае блок скрывался
+  // целиком, и заявка уходила без рациона, а период молча ставился «1 неделя».
+  const [lineId, setLineId] = useState<LineId | null>(initialLine);
+  const line = lineId ? lines.find((l) => l.id === lineId) ?? null : null;
 
   const [period, setPeriod] = useState<string>(initialPeriod ?? "1 неделя");
   // В миниаппе Телеграм знает имя пользователя — подставляем сразу (можно стереть/поменять).
@@ -1452,7 +1456,7 @@ function OrderModal({
         data: {
           name,
           phone,
-          rationCode: line?.id ?? initialLine ?? "",
+          rationCode: line?.id ?? lineId ?? "",
           period,
           payment,
           source: orderSource("заказ"),
@@ -1520,35 +1524,76 @@ function OrderModal({
             Оформление заказа
           </h3>
 
-          {line && (
+          {/* Рацион: пришли с карточки — показываем выбранный (с возможностью сменить);
+              пришли из общей кнопки «Заказать» — даём выбрать здесь. */}
+          {line ? (
             <div className="mt-3" style={{ fontFamily: "Inter", fontSize: 13, color: "#A0A89A" }}>
-              Рацион <span style={{ color: line.accent, fontWeight: 700 }}>«{line.title}»</span> × выберите период
+              Рацион <span style={{ color: line.accent, fontWeight: 700 }}>«{line.title}»</span>
+              {lines.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setLineId(null)}
+                  style={{
+                    marginLeft: 8, background: "transparent", border: "none", padding: 0,
+                    color: "#D4AF37", fontFamily: "Inter", fontSize: 12, fontWeight: 600,
+                    textDecoration: "underline", cursor: "pointer",
+                  }}
+                >
+                  изменить
+                </button>
+              )}
             </div>
-          )}
-          {line && (
-            <div className="mt-2 flex flex-wrap" style={{ gap: 8 }}>
-              {["1 день", "1 неделя", "1 месяц"].map((p) => {
-                const on = period === p;
-                return (
+          ) : (
+            <div className="mt-3">
+              <div style={{ fontFamily: "Inter", fontSize: 13, color: "#A0A89A" }}>Выберите рацион</div>
+              <div className="mt-2 flex flex-wrap" style={{ gap: 8 }}>
+                {lines.map((l) => (
                   <button
-                    key={p}
+                    key={l.id}
                     type="button"
-                    onClick={() => setPeriod(p)}
+                    onClick={() => setLineId(l.id)}
                     className="press"
                     style={{
                       height: 36, padding: "0 14px", borderRadius: 50,
-                      background: on ? "#D4AF37" : "rgba(255,255,255,0.06)",
-                      color: on ? "#0E0F0E" : "#FFFFFF",
-                      border: `1px solid ${on ? "#D4AF37" : "#2A2E2A"}`,
+                      background: "rgba(255,255,255,0.06)", color: "#FFFFFF",
+                      border: "1px solid #2A2E2A",
                       fontFamily: "Inter", fontSize: 13, fontWeight: 600,
                     }}
                   >
-                    {p}
+                    {l.id}
                   </button>
-                );
-              })}
+                ))}
+              </div>
             </div>
           )}
+
+          {/* Период показываем всегда — раньше он был скрыт вместе с рационом,
+              из-за чего в заявку молча уходило значение по умолчанию. */}
+          <div className="mt-3" style={{ fontFamily: "Inter", fontSize: 13, color: "#A0A89A" }}>
+            Период
+          </div>
+          <div className="mt-2 flex flex-wrap" style={{ gap: 8 }}>
+            {["1 день", "1 неделя", "1 месяц"].map((p) => {
+              const on = period === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPeriod(p)}
+                  className="press"
+                  style={{
+                    height: 36, padding: "0 14px", borderRadius: 50,
+                    background: on ? "#D4AF37" : "rgba(255,255,255,0.06)",
+                    color: on ? "#0E0F0E" : "#FFFFFF",
+                    border: `1px solid ${on ? "#D4AF37" : "#2A2E2A"}`,
+                    fontFamily: "Inter", fontSize: 13, fontWeight: 600,
+                  }}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
 
           {sent ? (
             <div className="mt-5 text-center" style={{

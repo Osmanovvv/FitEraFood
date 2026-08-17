@@ -84,7 +84,9 @@ export const createOrder = createServerFn({ method: "POST" })
           "🍽 Новый заказ FITERA",
           parsed.data.name ? `Имя: ${parsed.data.name}` : null,
           `Телефон: ${parsed.data.phone}`,
-          rationLabel ? `Рацион: ${rationLabel}` : null,
+          // Строку показываем ВСЕГДА: раньше при пустом рационе её просто не было,
+          // и менеджер не понимал, что рацион не указан.
+          `Рацион: ${rationLabel || "не выбран"}`,
           parsed.data.period ? `Период: ${parsed.data.period}` : null,
           parsed.data.payment ? `Оплата: ${parsed.data.payment}` : null,
           `Источник: ${parsed.data.source}`,
