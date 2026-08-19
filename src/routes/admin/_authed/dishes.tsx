@@ -42,7 +42,9 @@ import {
   copyRationMenu,
   createDish,
   deleteDish,
+  deleteDishes,
   listDishes,
+  setDishesActive,
   updateDish,
 } from "../../../fn/admin-dishes";
 import { uploadImage } from "../../../fn/upload";
@@ -54,6 +56,16 @@ export const Route = createFileRoute("/admin/_authed/dishes")({
 });
 
 const DAYS = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"];
+
+// Дата в виде ДД.ММ.ГГГГ строго из ISO (UTC), без локали и часового пояса.
+// toLocaleDateString давал разный результат на сервере и в браузере →
+// React ругался на несовпадение разметки (ошибка гидратации #418).
+function fmtDate(v: string | Date | null | undefined): string {
+  if (!v) return "—";
+  const iso = v instanceof Date ? v.toISOString() : String(v);
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : "—";
+}
 
 type LoaderData = Awaited<ReturnType<typeof listDishes>>;
 type DishRow = LoaderData["dishes"][number];
@@ -87,17 +99,100 @@ function DishesPage() {
   const [fRation, setFRation] = useState<string>("all");
   const [fDay, setFDay] = useState<string>("all");
   const [fMeal, setFMeal] = useState<string>("all");
+  const [fStatus, setFStatus] = useState<string>("all");
+  // Сортировка списка (считается в браузере — сервер и база не затрагиваются).
+  const [sortBy, setSortBy] = useState<"default" | "dateNew" | "dateOld" | "name" | "ration" | "status">("default");
+  // Выбранные блюда для массовых действий — храним id, чтобы выбор переживал смену фильтров.
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [editing, setEditing] = useState<DishRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<DishRow | null>(null);
   const [duplicating, setDuplicating] = useState<DishRow | null>(null);
   const [copyMenu, setCopyMenu] = useState(false);
 
+  const bulkActive = useServerFn(setDishesActive);
+  const bulkDelete = useServerFn(deleteDishes);
+
   const filtered = dishes.filter(
     (d) =>
       (fRation === "all" || d.rationId === Number(fRation)) &&
       (fDay === "all" || d.dayOfWeek === Number(fDay)) &&
-      (fMeal === "all" || d.meal === fMeal),
+      (fMeal === "all" || d.meal === fMeal) &&
+      (fStatus === "all" || (fStatus === "active" ? d.isActive : !d.isActive)),
   );
+
+  const ts = (v: string | Date | null | undefined) => (v ? new Date(v).getTime() : 0);
+  const visible = [...filtered].sort((a, b) => {
+    switch (sortBy) {
+      case "dateNew": return ts(b.createdAt) - ts(a.createdAt);
+      case "dateOld": return ts(a.createdAt) - ts(b.createdAt);
+      case "name": return a.name.localeCompare(b.name, "ru");
+      case "ration": return a.rationCode.localeCompare(b.rationCode) || a.dayOfWeek - b.dayOfWeek;
+      case "status": return Number(a.isActive) - Number(b.isActive);
+      default: return 0; // порядок с сервера: рацион → день → сортировка
+    }
+  });
+
+  // Выбор храним по id. «Выбрать все» — только по видимым (с учётом фильтров).
+  const visibleIds = visible.map((d) => d.id);
+  const allVisiblePicked = visibleIds.length > 0 && visibleIds.every((id) => picked.has(id));
+  const pickedVisibleCount = visibleIds.filter((id) => picked.has(id)).length;
+
+  function togglePick(id: number) {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function toggleAllVisible() {
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (allVisiblePicked) visibleIds.forEach((id) => next.delete(id));
+      else visibleIds.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
+  async function runBulkActive(isActive: boolean) {
+    const ids = [...picked];
+    if (!ids.length) return;
+    setBulkBusy(true);
+    try {
+      const res = await bulkActive({ data: { ids, isActive } });
+      if (res.ok) {
+        toast.success(`${isActive ? "Показано" : "Скрыто"} блюд: ${res.count}`);
+        setPicked(new Set());
+        router.invalidate();
+      } else toast.error(res.error ?? "Не удалось");
+    } catch {
+      toast.error("Ошибка сети");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function runBulkDelete() {
+    const ids = [...picked];
+    if (!ids.length) return;
+    if (!window.confirm(`Удалить ${ids.length} блюд(о)? Действие необратимо.
+
+Если нужно просто убрать с сайта — используйте «Скрыть».`)) return;
+    setBulkBusy(true);
+    try {
+      const res = await bulkDelete({ data: { ids } });
+      if (res.ok) {
+        toast.success(`Удалено блюд: ${res.count}`);
+        setPicked(new Set());
+        router.invalidate();
+      } else toast.error(res.error ?? "Не удалось удалить");
+    } catch {
+      toast.error("Ошибка сети");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
 
   return (
     <div>
@@ -144,12 +239,60 @@ function DishesPage() {
             </option>
           ))}
         </select>
+        <select className={selectClass + " max-w-[180px]"} value={fStatus} onChange={(e) => setFStatus(e.target.value)}>
+          <option value="all">Все статусы</option>
+          <option value="active">Только активные</option>
+          <option value="hidden">Только скрытые</option>
+        </select>
+        <select className={selectClass + " max-w-[220px]"} value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)}>
+          <option value="default">Сортировка: по рациону и дню</option>
+          <option value="dateNew">Сначала новые</option>
+          <option value="dateOld">Сначала старые</option>
+          <option value="name">По названию</option>
+          <option value="ration">По рациону</option>
+          <option value="status">Сначала скрытые</option>
+        </select>
       </div>
 
+      {/* Панель массовых действий — появляется, когда что-то отмечено галочками. */}
+      {picked.size > 0 && (
+        <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">
+            Выбрано: {picked.size}
+            {pickedVisibleCount !== picked.size && (
+              <span className="text-muted-foreground font-normal"> (на экране {pickedVisibleCount})</span>
+            )}
+          </span>
+          <div className="flex flex-wrap gap-2 ml-auto">
+            <Button variant="outline" size="sm" disabled={bulkBusy} onClick={() => runBulkActive(false)}>
+              Скрыть выбранные
+            </Button>
+            <Button variant="outline" size="sm" disabled={bulkBusy} onClick={() => runBulkActive(true)}>
+              Показать выбранные
+            </Button>
+            <Button variant="outline" size="sm" disabled={bulkBusy} onClick={runBulkDelete}>
+              Удалить выбранные
+            </Button>
+            <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => setPicked(new Set())}>
+              Снять выбор
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="mt-5 rounded-xl border border-border overflow-x-auto">
-        <Table className="min-w-[720px]">
+        <Table className="min-w-[980px]">
           <TableHeader>
             <TableRow>
+              <TableHead className="w-[40px]">
+                <input
+                  type="checkbox"
+                  aria-label="Выбрать все на экране"
+                  title="Выбрать все показанные"
+                  checked={allVisiblePicked}
+                  onChange={toggleAllVisible}
+                />
+              </TableHead>
               <TableHead className="w-[64px]">Фото</TableHead>
               <TableHead>Название</TableHead>
               <TableHead>Рацион</TableHead>
@@ -158,19 +301,29 @@ function DishesPage() {
               <TableHead className="text-right">Ккал</TableHead>
               <TableHead>Б/Ж/У</TableHead>
               <TableHead className="text-right">Вес</TableHead>
+              <TableHead>Добавлено</TableHead>
+              <TableHead>Статус</TableHead>
               <TableHead className="w-[140px]"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="text-center text-muted-foreground py-8">
+                <TableCell colSpan={12} className="text-center text-muted-foreground py-8">
                   Ничего не найдено
                 </TableCell>
               </TableRow>
             )}
-            {filtered.map((d) => (
-              <TableRow key={d.id} className={d.isActive ? "" : "opacity-50"}>
+            {visible.map((d) => (
+              <TableRow key={d.id} className={d.isActive ? "" : "opacity-60"}>
+                <TableCell>
+                  <input
+                    type="checkbox"
+                    aria-label={`Выбрать «${d.name}»`}
+                    checked={picked.has(d.id)}
+                    onChange={() => togglePick(d.id)}
+                  />
+                </TableCell>
                 <TableCell>
                   {d.photo ? (
                     <AdminImagePreview src={d.photo} className="w-10 h-10 rounded-md" />
@@ -187,6 +340,16 @@ function DishesPage() {
                   {d.protein}/{d.fat}/{d.carbs}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{d.weight || "—"}</TableCell>
+                <TableCell className="text-muted-foreground text-xs whitespace-nowrap">
+                  {fmtDate(d.createdAt)}
+                </TableCell>
+                <TableCell className="text-xs whitespace-nowrap">
+                  {d.isActive ? (
+                    <span style={{ color: "#2E7D32", fontWeight: 600 }}>активно</span>
+                  ) : (
+                    <span style={{ color: "#A0A89A", fontWeight: 600 }}>скрыто</span>
+                  )}
+                </TableCell>
                 <TableCell>
                   <div className="flex gap-2 justify-end">
                     <Button variant="outline" size="sm" onClick={() => setEditing(d)}>

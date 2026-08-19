@@ -61,6 +61,8 @@ export const listDishes = createServerFn({ method: "GET" }).handler(async () => 
       ingredients: dishes.ingredients,
       sortOrder: dishes.sortOrder,
       isActive: dishes.isActive,
+      createdAt: dishes.createdAt,
+      updatedAt: dishes.updatedAt,
       rationCode: rations.code,
       rationTitle: rations.title,
     })
@@ -289,4 +291,52 @@ export const deleteDish = createServerFn({ method: "POST" })
     const { dishes } = await import("../db/schema");
     await db.delete(dishes).where(eq(dishes.id, id));
     return { ok: true as const };
+  });
+
+// Массовое скрытие/показ блюд. Меняет ТОЛЬКО поле is_active — остальные данные
+// (КБЖУ, фото, состав) не переписываются. Скрытое блюдо остаётся в базе и
+// возвращается тем же действием, поэтому операция обратима.
+export const setDishesActive = createServerFn({ method: "POST" })
+  .inputValidator((data: { ids: number[]; isActive: boolean }) => data)
+  .handler(async ({ data }) => {
+    const { requireAdmin } = await import("./session-guard");
+    await requireAdmin();
+    const ids = [...new Set((data?.ids ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return { ok: false as const, error: "Ничего не выбрано" };
+    const isActive = Boolean(data?.isActive);
+
+    const { inArray } = await import("drizzle-orm");
+    const { db } = await import("../db/client");
+    const { dishes } = await import("../db/schema");
+    try {
+      await db
+        .update(dishes)
+        .set({ isActive, updatedAt: new Date() })
+        .where(inArray(dishes.id, ids));
+      return { ok: true as const, count: ids.length, isActive };
+    } catch {
+      return { ok: false as const, error: "Не удалось изменить видимость блюд" };
+    }
+  });
+
+// Массовое удаление блюд. НЕОБРАТИМО, поэтому в интерфейсе — с подтверждением
+// и точным числом. На блюда в схеме никто не ссылается (заказы хранят рацион
+// отдельно), поэтому удаление не задевает заявки и остальные данные.
+export const deleteDishes = createServerFn({ method: "POST" })
+  .inputValidator((data: { ids: number[] }) => data)
+  .handler(async ({ data }) => {
+    const { requireAdmin } = await import("./session-guard");
+    await requireAdmin();
+    const ids = [...new Set((data?.ids ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!ids.length) return { ok: false as const, error: "Ничего не выбрано" };
+
+    const { inArray } = await import("drizzle-orm");
+    const { db } = await import("../db/client");
+    const { dishes } = await import("../db/schema");
+    try {
+      await db.delete(dishes).where(inArray(dishes.id, ids));
+      return { ok: true as const, count: ids.length };
+    } catch {
+      return { ok: false as const, error: "Не удалось удалить блюда" };
+    }
   });
