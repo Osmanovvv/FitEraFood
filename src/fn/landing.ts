@@ -104,7 +104,10 @@ export const getLandingData = createServerFn({ method: "GET" }).handler(
         })
         .from(dishes)
         .where(eq(dishes.isActive, true))
-        .orderBy(asc(dishes.dayOfWeek), asc(dishes.sortOrder)),
+        // Порядок внутри дня: по приёму пищи (ЗАВТРАК → … → УЖИН, порядок задан
+        // в enum meal_type), затем ручной sortOrder. Раньше сортировали только по
+        // sortOrder — блюда шли в порядке добавления (ужин мог оказаться до полдника).
+        .orderBy(asc(dishes.dayOfWeek), asc(dishes.meal), asc(dishes.sortOrder)),
       db
         .select({ question: faq.question, answer: faq.answer })
         .from(faq)

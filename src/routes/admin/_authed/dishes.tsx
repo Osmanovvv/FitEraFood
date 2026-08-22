@@ -57,6 +57,10 @@ export const Route = createFileRoute("/admin/_authed/dishes")({
 
 const DAYS = ["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"];
 
+// Порядок приёмов пищи для сортировки в браузере (на сервере тот же порядок
+// задан в enum meal_type). Строковое сравнение тут не подходит.
+const MEAL_ORDER: Record<string, number> = Object.fromEntries(MEALS.map((m, i) => [m, i]));
+
 // Дата в виде ДД.ММ.ГГГГ строго из ISO (UTC), без локали и часового пояса.
 // toLocaleDateString давал разный результат на сервере и в браузере →
 // React ругался на несовпадение разметки (ошибка гидратации #418).
@@ -127,7 +131,7 @@ function DishesPage() {
       case "dateNew": return ts(b.createdAt) - ts(a.createdAt);
       case "dateOld": return ts(a.createdAt) - ts(b.createdAt);
       case "name": return a.name.localeCompare(b.name, "ru");
-      case "ration": return a.rationCode.localeCompare(b.rationCode) || a.dayOfWeek - b.dayOfWeek;
+      case "ration": return a.rationCode.localeCompare(b.rationCode) || a.dayOfWeek - b.dayOfWeek || (MEAL_ORDER[a.meal] ?? 99) - (MEAL_ORDER[b.meal] ?? 99);
       case "status": return Number(a.isActive) - Number(b.isActive);
       default: return 0; // порядок с сервера: рацион → день → сортировка
     }
@@ -621,6 +625,9 @@ function DishFormDialog({
   );
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // Обновить это же блюдо в других рационах (только при редактировании).
+  const [applyToAll, setApplyToAll] = useState(false);
+  const [applyNutrition, setApplyNutrition] = useState(false);
   // Рационы, в которые кладём НОВОЕ блюдо (по умолчанию — первый/текущий).
   const [multiRations, setMultiRations] = useState<Set<number>>(
     () => new Set(dish ? [dish.rationId] : rations[0] ? [rations[0].id] : []),
@@ -674,14 +681,17 @@ function DishFormDialog({
     try {
       const rationIds = [...multiRations];
       const res = dish
-        ? await update({ data: { ...form, id: dish.id } })
+        ? await update({ data: { ...form, id: dish.id, applyToAll, applyNutrition } })
         : await create({ data: { ...form, rationId: rationIds[0], rationIds } });
       if (res.ok) {
         // createDish возвращает created (сколько копий создано), updateDish — нет.
         const created = (res as { created?: number }).created ?? 1;
+        const synced = (res as { synced?: number }).synced ?? 0;
         toast.success(
           dish
-            ? "Блюдо обновлено"
+            ? synced > 0
+              ? `Блюдо обновлено, ещё в ${synced} рационе(ах)`
+              : "Блюдо обновлено"
             : created > 1
               ? `Блюдо добавлено в ${created} рациона(ов)`
               : "Блюдо добавлено",
@@ -829,6 +839,44 @@ function DishFormDialog({
               )}
             </div>
           </div>
+
+          {/* Одно и то же блюдо часто лежит в нескольких рационах отдельными копиями.
+              Здесь можно обновить их разом, не заходя в каждый рацион. */}
+          {dish && (
+            <div className="rounded-lg border border-border bg-secondary/40 p-3 grid gap-2">
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={applyToAll}
+                  onChange={(e) => setApplyToAll(e.target.checked)}
+                />
+                <span>
+                  Обновить это блюдо во всех рационах
+                  <span className="block text-xs text-muted-foreground">
+                    Название, описание, состав и фото применятся к блюдам с тем же названием
+                    в других рационах. Приём пищи, день и статус у них не меняются.
+                  </span>
+                </span>
+              </label>
+              {applyToAll && (
+                <label className="flex items-start gap-2 text-sm cursor-pointer ml-6">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={applyNutrition}
+                    onChange={(e) => setApplyNutrition(e.target.checked)}
+                  />
+                  <span>
+                    …включая КБЖУ и вес
+                    <span className="block text-xs text-muted-foreground">
+                      Осторожно: в разных рационах порции могут отличаться.
+                    </span>
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
 
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={form.isActive} onChange={(e) => set("isActive", e.target.checked)} />

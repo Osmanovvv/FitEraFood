@@ -32,6 +32,16 @@ const createDishSchema = dishSchema.extend({
 });
 export type CreateDishInput = z.input<typeof createDishSchema>;
 
+// При сохранении можно разом обновить «то же блюдо» в других рационах.
+// Синхронизируем ТОЛЬКО описание самого блюда (название, описание, состав, фото)
+// и по желанию КБЖУ/вес. Приём пищи, день недели, статус и порядок НЕ трогаем —
+// это расстановка блюда внутри конкретного рациона, у каждого своя.
+const updateDishSchema = dishSchema.extend({
+  applyToAll: z.coerce.boolean().optional(),
+  applyNutrition: z.coerce.boolean().optional(),
+});
+export type UpdateDishInput = z.input<typeof updateDishSchema> & { id: number };
+
 export const listDishes = createServerFn({ method: "GET" }).handler(async () => {
   const { requireAdmin } = await import("./session-guard");
   await requireAdmin();
@@ -68,7 +78,7 @@ export const listDishes = createServerFn({ method: "GET" }).handler(async () => 
     })
     .from(dishes)
     .innerJoin(rations, eq(dishes.rationId, rations.id))
-    .orderBy(asc(rations.sortOrder), asc(dishes.dayOfWeek), asc(dishes.sortOrder));
+    .orderBy(asc(rations.sortOrder), asc(dishes.dayOfWeek), asc(dishes.meal), asc(dishes.sortOrder));
 
   return { rations: rationRows, dishes: dishRows };
 });
@@ -252,28 +262,58 @@ export const copyRationMenu = createServerFn({ method: "POST" })
   });
 
 export const updateDish = createServerFn({ method: "POST" })
-  .inputValidator((data: DishInput & { id: number }) => data)
+  .inputValidator((data: UpdateDishInput) => data)
   .handler(async ({ data }) => {
     const { requireAdmin } = await import("./session-guard");
     await requireAdmin();
     const id = Number((data as { id?: unknown })?.id);
     if (!Number.isInteger(id) || id <= 0) return { ok: false as const, error: "Некорректный id" };
-    const parsed = dishSchema.safeParse(data);
+    const parsed = updateDishSchema.safeParse(data);
     if (!parsed.success) {
       return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Проверьте поля формы" };
     }
-    const { eq } = await import("drizzle-orm");
+    const { and, eq, ne } = await import("drizzle-orm");
     const { db } = await import("../db/client");
     const { dishes } = await import("../db/schema");
     try {
+      const { applyToAll, applyNutrition, ...rest } = parsed.data;
       // sortOrder не приходит из формы — не затираем сохранённый порядок.
-      const rest = { ...parsed.data };
       delete (rest as { sortOrder?: number }).sortOrder;
+
+      // Прежнее название читаем ДО обновления: по нему находим «то же блюдо»
+      // в других рационах, даже если сейчас блюдо переименовали.
+      const [current] = await db.select().from(dishes).where(eq(dishes.id, id)).limit(1);
+      if (!current) return { ok: false as const, error: "Блюдо не найдено" };
+
       await db
         .update(dishes)
         .set({ ...rest, updatedAt: new Date() })
         .where(eq(dishes.id, id));
-      return { ok: true as const };
+
+      let synced = 0;
+      if (applyToAll) {
+        const patch: Record<string, unknown> = {
+          name: rest.name,
+          description: rest.description,
+          ingredients: rest.ingredients,
+          photo: rest.photo,
+          updatedAt: new Date(),
+        };
+        if (applyNutrition) {
+          patch.kcal = rest.kcal;
+          patch.protein = rest.protein;
+          patch.fat = rest.fat;
+          patch.carbs = rest.carbs;
+          patch.weight = rest.weight;
+        }
+        const touched = await db
+          .update(dishes)
+          .set(patch)
+          .where(and(eq(dishes.name, current.name), ne(dishes.id, id)))
+          .returning({ id: dishes.id });
+        synced = touched.length;
+      }
+      return { ok: true as const, synced };
     } catch {
       return { ok: false as const, error: "Не удалось сохранить блюдо (проверьте рацион)" };
     }
